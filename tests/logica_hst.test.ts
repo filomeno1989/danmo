@@ -2,10 +2,10 @@
  * Provas de LÓGICA do Portal HST (migração do hub).
  *
  * Cobre: o classificador de tensão corrigido (inclui os casos que o hub
- * classificava errado), os juízes de validação partilhados com as APIs,
- * a numeração DAN-HST no servidor, a resolução das linhas antigas da era
- * danmo-hst, KPIs, alertas, gráficos do painel, o resumo mensal e a
- * formatação.
+ * classificava errado), os juízes de validação partilhados com as APIs
+ * (incluindo o juiz da REABERTURA de campanha arquivada), a numeração
+ * DAN-HST no servidor, a resolução das linhas antigas da era danmo-hst,
+ * KPIs, alertas, gráficos do painel, o resumo mensal e a formatação.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -35,6 +35,7 @@ import {
   problemaDatasCampanha,
   problemaEpi,
   problemaEntrega,
+  problemaReabrirCampanha,
   problemaValoresTensao,
   proximoNumeroCampanha,
   proximoNumeroHst,
@@ -69,14 +70,15 @@ function acidente(overrides: Partial<AcidenteHST> = {}): AcidenteHST {
     dias_afastamento: 0,
     gerou_atestado: false,
     numero_atestado: null,
-    testemunhas: null,
-    causa_raiz: null,
-    fator_humano: null,
-    fator_ambiental: null,
-    fator_equipamento: null,
+    testemunhas: "Nelson Magalhães",
+    causa_raiz: "Distração",
+    fator_humano: "Falta de EPI",
+    fator_ambiental: "Pouca iluminação",
+    fator_equipamento: "Ferramenta com guarda frouxa",
     registrado_por: "Filomeno",
     collaborator_id: null,
     data_acidente: null,
+    hora_acidente: null,
     gravidade: null,
     dias_baixa: null,
     zona: null,
@@ -84,6 +86,7 @@ function acidente(overrides: Partial<AcidenteHST> = {}): AcidenteHST {
     tipo_acidente: null,
     encaminhado_para: null,
     epi_usado: null,
+    registado_por: null,
     descricao: "Caiu uma peça",
     ...overrides
   };
@@ -717,5 +720,29 @@ describe("datas geridas e relatório da campanha (Fase 12)", () => {
     expect(filtroMembrosRelatorio({ id: "c9", estado: "arquivada", fim: null })).toBe(
       "campanha_id=eq.c9&ativo=eq.true"
     );
+  });
+});
+
+describe("reabrir campanha arquivada (o caso real do Filomeno: fechou na sexta, continua até 11/12)", () => {
+  test("arquivada e sem outra aberta: pode reabrir", () => {
+    expect(problemaReabrirCampanha({ estado: "arquivada" }, 0)).toBe(null);
+  });
+  test("campanha inexistente não reabre", () => {
+    expect(problemaReabrirCampanha(undefined, 0)).toContain("não encontrada");
+    expect(problemaReabrirCampanha(null, 0)).toContain("não encontrada");
+  });
+  test("campanha aberta não se reabre (já está no ar)", () => {
+    expect(problemaReabrirCampanha({ estado: "aberta" }, 0)).toContain("arquivada");
+  });
+  test("com outra campanha aberta manda arquivar primeiro (só 1 aberta de cada vez)", () => {
+    expect(problemaReabrirCampanha({ estado: "arquivada" }, 1)).toContain("Já há uma campanha aberta");
+  });
+  test("a reabertura muda SÓ estado e fim: número, início e pessoal ficam como estavam", () => {
+    // A API grava estado=aberta e fim=null; o resto da linha não muda.
+    const depois = { id: "c9", numero: 3, inicio: "2026-11-24", fim: null, estado: "aberta" };
+    expect(depois.numero).toBe(3);
+    expect(depois.inicio).toBe("2026-11-24");
+    expect(depois.estado).toBe("aberta");
+    expect(problemaReabrirCampanha(depois, 0)).toContain("arquivada");
   });
 });

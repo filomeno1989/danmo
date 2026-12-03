@@ -40,6 +40,21 @@ const MES_STR = HOJE.slice(0, 7);
 const ULT_DIA = new Date(Date.UTC(ANO, MES, 0)).getUTCDate();
 const diasNoMes = (m: number) => new Date(Date.UTC(ANO, m, 0)).getUTCDate();
 
+/** Datas RELATIVAS ao dia de hoje: as provas passam no dia 1 do mês
+ *  igual ao dia 31. A obra viva da máquina 1 abriu há 3 dias vivos (no
+ *  1.º dia quando o mês é jovem) e a obra fechada da máquina 2 saiu
+ *  ontem (no próprio dia 1 no princípio do mês). */
+const INICIO_OBRA = Math.max(1, DIA - 2);
+const DIA_INICIO = `${MES_STR}-${String(INICIO_OBRA).padStart(2, "0")}`;
+const FECHO_OBRA = Math.max(1, DIA - 1);
+const DIA_FECHO = `${MES_STR}-${String(FECHO_OBRA).padStart(2, "0")}`;
+/** Dias vividos derivados das obras: máquina 1 disponível antes da obra
+ *  e parada desde o início dela; máquina 2 parada do dia 1 até à véspera
+ *  do fecho (o dia do fecho já é disponível, como no Excel da casa). */
+const DISP_EQ1 = INICIO_OBRA - 1;
+const PARADA_EQ1 = DIA - DISP_EQ1;
+const PARADA_EQ2 = FECHO_OBRA - 1;
+
 type Linha = Record<string, unknown>;
 
 /** Máquinas: 2 activas (frotas diferentes) + 1 inactiva. */
@@ -49,17 +64,17 @@ const EQUIPOS: Linha[] = [
   { id: 3, code: "99-01", name: "X", group_name: "Outros", active: false }
 ];
 
-/** Ordens do mês em curso: obra aberta na máquina 1 (dia 5) e obra
- *  fechada na máquina 2 (abriu dia 1, saiu dia 8). */
+/** Ordens do mês em curso: obra aberta na máquina 1 (abriu há 3 dias
+ *  vivos) e obra fechada na máquina 2 (abriu dia 1, saiu ontem). */
 const ORDENS_MES: Linha[] = [
   {
     id: 11, numero_obra: "70001", equipment_id: 1,
-    data_abertura: `${MES_STR}-05`, data_fecho: null,
+    data_abertura: DIA_INICIO, data_fecho: null,
     status_atual: "Aberta", status_fisico: "Avariada", atualizado_em: null
   },
   {
     id: 12, numero_obra: "70002", equipment_id: 2,
-    data_abertura: `${MES_STR}-01`, data_fecho: `${MES_STR}-08`,
+    data_abertura: `${MES_STR}-01`, data_fecho: DIA_FECHO,
     status_atual: "Fechada", status_fisico: "Revisão/Manutenção", atualizado_em: null
   }
 ];
@@ -163,7 +178,7 @@ describe("A. sintetizarDias nao inventa o futuro", () => {
       equipamentos: EQUIPOS,
       chavesExplicitas: new Set(),
       segmentos: [
-        { equipment_id: 1, estado: "Avariada", inicio: `${MES_STR}-05`, fim: null, os_id: 11, numero_obra: "70001", origem: "ordem" }
+        { equipment_id: 1, estado: "Avariada", inicio: DIA_INICIO, fim: null, os_id: 11, numero_obra: "70001", origem: "ordem" }
       ]
     });
     const datas = dias.map((d) => d.data);
@@ -171,9 +186,10 @@ describe("A. sintetizarDias nao inventa o futuro", () => {
     expect(datas.length).toBe(2 * DIA);
     const eq1 = dias.filter((d) => d.equipment_id === 1);
     const eq2 = dias.filter((d) => d.equipment_id === 2);
-    // máquina 1: disponível 1..4 e parada 5..hoje (obra aberta NÃO estende ao futuro)
-    expect(eq1.filter((d) => d.estado === "Disponível").length).toBe(4);
-    expect(eq1.filter((d) => d.estado === "Avariada").length).toBe(DIA - 4);
+    // máquina 1: disponível até à véspera da obra e parada do início dela
+    // até hoje (obra aberta NÃO estende ao futuro)
+    expect(eq1.filter((d) => d.estado === "Disponível").length).toBe(DISP_EQ1);
+    expect(eq1.filter((d) => d.estado === "Avariada").length).toBe(PARADA_EQ1);
     // máquina 2: só os dias vividos, todos disponíveis (nenhuma obra)
     expect(eq2.length).toBe(DIA);
     expect(eq2.every((d) => d.estado === "Disponível" && d.horas_disponiveis === 24)).toBe(true);
@@ -205,8 +221,10 @@ describe("C. sintetizarAnoMensal (Painel do ano em curso)", () => {
       equipamentos: EQUIPOS,
       diasExplicitos: DIAS_ANO as { equipment_id: number; data: string; estado: string | null; horas_disponiveis: number | string | null }[],
       segmentos: [
-        { equipment_id: 1, estado: "Avariada", inicio: `${MES_STR}-05`, fim: null, os_id: 11, numero_obra: "70001", origem: "ordem" },
-        { equipment_id: 2, estado: "Revisão/Manutenção", inicio: `${MES_STR}-01`, fim: `${MES_STR}-07`, os_id: 12, numero_obra: "70002", origem: "ordem" }
+        { equipment_id: 1, estado: "Avariada", inicio: DIA_INICIO, fim: null, os_id: 11, numero_obra: "70001", origem: "ordem" },
+        ...(PARADA_EQ2 > 0
+          ? [{ equipment_id: 2, estado: "Revisão/Manutenção", inicio: `${MES_STR}-01`, fim: `${MES_STR}-${String(PARADA_EQ2).padStart(2, "0")}`, os_id: 12, numero_obra: "70002", origem: "ordem" }]
+          : [])
       ]
     });
     const de = (eq: number, mes: number) => linhas.find((l) => l.equipment_id === eq && l.mes === mes);
@@ -215,10 +233,10 @@ describe("C. sintetizarAnoMensal (Painel do ano em curso)", () => {
     const actual = de(1, MES);
     expect(actual).toBeTruthy();
     expect(actual!.horas_total).toBe(DIA * 24);
-    expect(actual!.horas_a).toBe(4 * 24); // dias 1..4 disponíveis, depois obra
+    expect(actual!.horas_a).toBe(DISP_EQ1 * 24); // disponível até à véspera da obra, depois parada
     const actual2 = de(2, MES);
     expect(actual2!.horas_total).toBe(DIA * 24);
-    expect(actual2!.horas_pm).toBe(7 * 24); // obra dias 1..7 parada
+    expect(actual2!.horas_pm).toBe(PARADA_EQ2 * 24); // obra parada do dia 1 até à véspera do fecho
     const inactiva = de(3, MES);
     expect(inactiva!.horas_total).toBe(24); // a marcação explícita da inactiva conta
 
@@ -279,10 +297,8 @@ describe("E. GET /api/disponibilidade/dias", () => {
     expect(dias.some((d) => d.equipment_id === 3)).toBe(false);
     expect(j.inactivasEscondidas).toBe(1);
     const resumo = j.resumoMes as { horasDisponiveis: number; diasMarcados: number };
-    if (DIA >= 8) {
-      // eq1: 4x24 (dias 1..4) + eq2: (DIA-7)x24 (dias 8..hoje)
-      expect(resumo.horasDisponiveis).toBe(4 * 24 + (DIA - 7) * 24);
-    }
+    // eq1: DISP_EQ1 dias vivos disponíveis + eq2: os dias de fora da obra fechada
+    expect(resumo.horasDisponiveis).toBe((DISP_EQ1 + DIA - PARADA_EQ2) * 24);
     // só a marcação futura da activa conta como dia marcado (a da inactiva ficou de fora)
     expect(resumo.diasMarcados).toBe(1);
   });
@@ -317,9 +333,12 @@ describe("F. GET /api/disponibilidade/painel", () => {
     expect(j.ok).toBe(true);
     const resumo = j.resumoMensal as { mes: number; horasA: number; total: number; pct: number; maquinas: number; estados: Record<string, number> }[];
     const actual = resumo[MES - 1];
-    expect(actual.total).toBe(DIA * 48 + 24);
-    expect(actual.maquinas).toBe(3);
-    if (DIA >= 8) expect(actual.estados["Avariada"]).toBe((DIA - 4) * 24 + 24); // obra + o dia marcado da inactiva
+    // 2 activas com DIA dias vivos + a marcação da inactiva (que no dia 1
+    // do mês ainda é futura e fica de fora)
+    expect(actual.total).toBe(DIA * 48 + (DIA >= 2 ? 24 : 0));
+    expect(actual.maquinas).toBe(DIA >= 2 ? 3 : 2);
+    // obra da máquina 1 + o dia marcado da inactiva (quando já é vivido)
+    expect(actual.estados["Avariada"]).toBe(PARADA_EQ1 * 24 + (DIA >= 2 ? 24 : 0));
     if (MES >= 2) {
       const anterior = resumo[MES - 2];
       expect(anterior.total).toBe(diasNoMes(MES - 1) * 48);
@@ -335,7 +354,9 @@ describe("F. GET /api/disponibilidade/painel", () => {
     const frotas = j.porFrota as { frota: string; maquinas: number; pctAno: number }[];
     const rst = frotas.find((f) => f.frota === "Reach-Stacker 45T");
     expect(rst?.maquinas).toBe(1);
-    expect((rst?.pctAno || 0) > 0).toBe(true);
+    // com DISP_EQ1 dias disponíveis a frota fica acima de zero; com a
+    // obra viva (sempre há PARADA_EQ1 >= 1) nunca chega a 100%
+    if (DISP_EQ1 > 0) expect((rst?.pctAno || 0) > 0).toBe(true);
     expect((rst?.pctAno || 0) < 100).toBe(true);
   });
 

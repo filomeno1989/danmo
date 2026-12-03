@@ -3,8 +3,8 @@
  * Modo estrutura (bun dev sem .env.local): login aceita qualquer codigo.
  * Cobertura: topbar com pílula de data/hora, campainha com novidades
  * reais, acento por tema (verde claro / verde escuro - cores da marca),
- * herói sem ponto verde, cartões de fase nas cores do logo (verde /
- * ambar / vermelho), painel "Sobre" que acompanha o tema, login sem
+ * herói sem ponto verde, secção Trabalho de hoje no lugar do progresso
+ * de migração, painel "Sobre" que acompanha o tema, login sem
  * alerta genérico, personalizar com carregamento inicial que TERMINA
  * (spinner para sozinho), sidebar recolhível e mobile.
  */
@@ -91,7 +91,7 @@ const FOTOS = "/home/z/my-project/danmo/tests";
   ok("Menu sem cartaz de fase (HST e Ferramentaria já no ar)",
      !corpo.includes("Fase 4") && !corpo.includes("Fase 5") && !corpo.includes("Fase 6") && !corpo.includes("Fase 7"));
 
-  // 4. Herói: saudação + selos + cartões de fase (nas cores do logo)
+  // 4. Herói: saudação + selos + Trabalho de hoje (números vivos)
   ok("Herói tem 'Olá,'", corpo.includes("Olá,"));
   ok("Herói tem saudação à hora", corpo.includes("Bom dia") || corpo.includes("Boa tarde") || corpo.includes("Boa noite"));
   ok("Boas-vindas correctas ('Bem-vindo ao portal da Danmo S. S. Lda')",
@@ -99,13 +99,14 @@ const FOTOS = "/home/z/my-project/danmo/tests";
   ok("Sem o texto antigo 'novo portal Danmo'", !corpo.includes("Bem-vindo ao novo portal Danmo"));
   ok("Sem ponto verde junto ao nome", (await page.locator("h1 span.bg-sucesso").count()) === 0);
   ok("Selos de confiança", corpo.includes("Sistema seguro") && corpo.includes("Acesso autorizado") && corpo.includes("Em funcionamento"));
-  ok("Cartões de fase", corpo.includes("Fundação") && corpo.includes("Oficina & Manutenção") && corpo.includes("Gestão de Stock"));
-  ok("Pills de estado (stock passa a No ar)", corpo.includes("Concluída") && (corpo.match(/No ar/g) || []).length >= 2 && !corpo.includes("A seguir"));
-  // Fase 6: 5 cartões (Oficina e Admin. Oficinal partilham o ambar)
-  ok("Cartões nas cores do logo (verde + 2 ambar + vermelho + azul)",
-     (await page.locator(".fase-verde").count()) === 1 &&
+  ok("Cartões de Trabalho de hoje", corpo.includes("Trabalho de hoje") && corpo.includes("Oficina & Manutenção") && corpo.includes("Gestão de Stock") && corpo.includes("Ferramentaria") && corpo.includes("Admin. Oficinal") && corpo.includes("Portal HST"));
+  ok("Progresso de migração SAIU do Início", !corpo.includes("Fundação") && !corpo.includes("Concluída") && !corpo.includes("No ar") && !corpo.includes("Estado da migração") && !corpo.includes("A seguir"));
+  // Trabalho de hoje: 5 cartões (Oficina e Admin. Oficinal partilham o ambar)
+  ok("Cartões nas cores do logo (2 ambar + vermelho + cinza + azul)",
+     (await page.locator(".fase-verde").count()) === 0 &&
      (await page.locator(".fase-ambar").count()) === 2 &&
      (await page.locator(".fase-vermelha").count()) === 1 &&
+     (await page.locator(".fase-cinza").count()) === 1 &&
      (await page.locator(".fase-azul").count()) === 1);
   ok("Sobre este painel presente", (await page.locator("#sobre").count()) === 1);
   ok("Painel 'Sobre' no claro acompanha o tema (texto verde profundo)",

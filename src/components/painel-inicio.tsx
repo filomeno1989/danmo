@@ -75,7 +75,7 @@ function plural(n: number, um: string, muitos: string): string {
 
 /* ============ Chips dos números vivos ============ */
 
-/** Um número grande com a etiqueta (a "conta do dia" do cartão). */
+/** Um número grande com a etiqueta (o "conta do dia" do cartão). */
 function ChipNumero({ n, texto }: { n: number; texto: string }) {
   return (
     <span className="inline-flex items-center gap-2 rounded-full bg-black/10 px-3 py-1.5 dark:bg-white/15">
@@ -330,7 +330,7 @@ export function PainelInicio({
               corTitulo="text-slate-900 dark:text-white"
               texto={
                 fe && fe.atrasadas > 0
-                  ? `${fe.atrasadas} com o prazo passado. Inventário, Empréstimos com devolução controlada, Danos, Ferramenteiros, Relatórios e Configurações.`
+                  ? `${fe.atrasadas} ${plural(fe.atrasadas, "com o prazo passado", "com o prazo passado")}. Inventário, Empréstimos com devolução controlada, Danos, Ferramenteiros, Relatórios e Configurações.`
                   : "Inventário, Empréstimos com devolução controlada, Danos, Ferramenteiros, Relatórios e Configurações, com disponibilidade e devoluções decididas no servidor."
               }
               corTexto="text-slate-900/75 dark:text-white/75"

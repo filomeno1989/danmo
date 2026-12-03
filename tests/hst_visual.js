@@ -12,8 +12,9 @@
  * escolhido, gráfico comparativo com as linhas de corte 140/90,
  * MEDICAÇÃO com estatística desde o início e EDITAR medição por PATCH),
  * Relatórios (links aos papéis), Configurações (contagens,
- * numeração, limpeza com palavra APAGAR) e os 3 papéis A4
- * (investigação, resumo mensal, listagens).
+ * numeração, limpeza com palavra APAGAR), os 3 papéis A4
+ * (investigação, resumo mensal, listagens) e a CAMPANHA ARQUIVADA
+ * (a fila do dia some e o botão Reabrir devolve o pessoal ao reabrir).
  *
  * Ambiente: servidor dev SEM chaves (modo estrutura) na porta 3459 +
  * mocks de rede no estilo da base real (Playwright route), igual aos
@@ -472,8 +473,9 @@ const LISTA_ACCIDENTES = {
   await pg.waitForTimeout(600);
   const home = await pg.content();
   ok(
-    "Home: cartao menciona o Portal HST no ar",
-    home.includes("O Portal HST também já está no ar; segue a Avaliação de Desempenho")
+    "Home: cartão do Portal HST no Trabalho de hoje",
+    home.includes("Trabalho de hoje") && home.includes("Portal HST") &&
+      home.includes("com o controle de tensão e a medicação de cada pessoa")
   );
 
   /* ---------- 2. Menu: grupo Portal HST com 7 páginas ---------- */
@@ -920,6 +922,78 @@ const LISTA_ACCIDENTES = {
   papel = await pgPapel.content();
   ok("Papel com período: só a medição do Olindo", papel.includes(`Período: ${fmt2(DATA_2ATRAS)} a ${fmt2(DATA_2ATRAS)}`) && !papel.includes("08:55"));
   ok("Papel com período: 1 medição e 1 pessoa nos indicadores", papel.includes("Medições registadas"));
+
+  /* ---------- 19. CAMPANHA ARQUIVADA: a fila some e o REABRIR devolve o pessoal ---------- */
+  /* Contexto próprio com mock DINÂMICO: começa sem campanha aberta (só a
+     Campanha 01 arquivada) e o POST acao=reabrir passa o estado do mock a
+     "reaberta", com o pessoal de volta. É o caso real do Filomeno: fechou
+     na sexta e o controle precisa de continuar até dia 11/12. */
+  const contextoArq = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await contextoArq.addCookies([{ name: "dss_token", value: "estrutura", url: BASE }]);
+  let reabriu = false;
+  const postsReabrir = [];
+  await contextoArq.route("**/api/hst/medicoes", (rota) => rota.fulfill({ json: { ok: true, medicoes: MEDICOES } }));
+  await contextoArq.route("**/api/hst/medicacao", (rota) => rota.fulfill({ json: { ok: true, medicacao: MEDICACAO } }));
+  await contextoArq.route("**/api/hst/colaboradores", (rota) =>
+    rota.fulfill({ json: { ok: true, colaboradores: COLABORADORES.filter((c) => c.active) } })
+  );
+  await contextoArq.route(/\/api\/hst\/campanha(\?.*)?$/, async (rota) => {
+    const m = rota.request().method();
+    const url = rota.request().url();
+    if (m === "GET") {
+      if (url.includes(`id=${ID_ARQ}`)) {
+        return rota.fulfill({
+          json: { ok: true, campanha: reabriu ? { ...CAMPANHA_ARQUIVADA, estado: "aberta", fim: null } : CAMPANHA_ARQUIVADA, membros: reabriu ? CAMPANHA : [] }
+        });
+      }
+      if (reabriu) {
+        return rota.fulfill({ json: { ok: true, campanha: { ...CAMPANHA_ARQUIVADA, estado: "aberta", fim: null }, membros: CAMPANHA, arquivadas: [], semCampanha: 0 } });
+      }
+      return rota.fulfill({ json: { ok: true, campanha: null, membros: [], arquivadas: [CAMPANHA_ARQUIVADA], semCampanha: 0 } });
+    }
+    if (m === "POST") {
+      const corpoPost = rota.request().postDataJSON();
+      if (corpoPost?.acao === "reabrir") {
+        postsReabrir.push(corpoPost);
+        reabriu = true;
+        return rota.fulfill({ json: { ok: true, campanha: { ...CAMPANHA_ARQUIVADA, estado: "aberta", fim: null } } });
+      }
+      return rota.fulfill({ json: { ok: true } });
+    }
+    return rota.fulfill({ json: { ok: true } });
+  });
+
+  const pgArq = await contextoArq.newPage();
+  pgArq.on("dialog", (d) => d.accept());
+  await pgArq.goto(`${BASE}/hst/tensao`, { waitUntil: "domcontentloaded" });
+  await pgArq.waitForTimeout(1200);
+  const secaoArq = pgArq.locator('section[aria-label="Campanha diária"]');
+  let textoArq = (await secaoArq.textContent()) || "";
+  ok("Arquivada: contador diz Sem campanha aberta", textoArq.includes("Sem campanha aberta"), textoArq.slice(0, 120));
+  ok("Arquivada: selo Arquivada no lugar do estado do dia", textoArq.includes("Arquivada") && !textoArq.includes("Falta medir"));
+  ok("Arquivada: o pessoal SAIU da fila (sem 'Não medido' na secção)", !textoArq.includes("Não medido há 2 dia(s)"));
+  ok("Arquivada: a lista do dia fica VAZIA (ninguém na secção)", !textoArq.includes("Olindo J. Pinto"));
+  ok("Arquivada: mensagem explica que o pessoal sai e como volta", textoArq.includes("Campanha arquivada: o pessoal sai da fila do dia") && textoArq.includes("Reabre"));
+  ok("Arquivada: ficha com relatório e botão Reabrir à vista", textoArq.includes("relatório") && (await secaoArq.locator("[data-reabrir]").count()) === 1);
+
+  // O Gerir campanha também lista as arquivadas com Reabrir
+  await pgArq.locator('button:has-text("Gerir campanha")').first().click();
+  await pgArq.waitForTimeout(400);
+  textoArq = (await pgArq.content()) || "";
+  ok("Gerir: lista Reabrir uma campanha arquivada", textoArq.includes("Reabrir uma campanha arquivada") && (await pgArq.locator("[data-reabrir-lista] button:has-text('Reabrir')").count()) === 1);
+  await pgArq.keyboard.press("Escape");
+  await pgArq.waitForTimeout(300);
+
+  // Reabrir pela ficha: POST acao=reabrir com o id e o pessoal VOLTA
+  await secaoArq.locator("[data-reabrir]").first().click();
+  await pgArq.waitForTimeout(900);
+  ok("Reabrir: POST com acao=reabrir e o id da campanha arquivada", postsReabrir.length === 1 && postsReabrir[0]?.acao === "reabrir" && postsReabrir[0]?.id === ID_ARQ, JSON.stringify(postsReabrir));
+  textoArq = (await secaoArq.textContent()) || "";
+  ok("Reabrir: a campanha volta ao ar (Campanha 01 de controle)", textoArq.includes("Campanha 01 de controle: tensão alta"));
+  ok("Reabrir: o pessoal que estava nela VOLTA à fila", textoArq.includes("1 na campanha") && textoArq.includes("Não medido há 2 dia(s)"));
+  ok("Reabrir: contador do dia volta (0 de 1 medidos)", textoArq.includes("0 de 1"));
+  ok("Reabrir: não há mais botão Reabrir (arquivadas vazias)", (await secaoArq.locator("[data-reabrir]").count()) === 0);
+  await contextoArq.close();
 
   await contexto.close();
   await browser.close();

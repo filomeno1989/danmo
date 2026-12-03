@@ -705,6 +705,25 @@ export function filtroMembrosRelatorio(
   return `campanha_id=eq.${campanha.id}&ativo=eq.true`;
 }
 
+/**
+ * Juiz da REABERTURA (o Filomeno fechou a campanha na sexta e precisou de
+ * continuar até dia 11/12): a campanha alvo tem de existir e estar
+ * ARQUIVADA e não pode haver outra aberta (só uma aberta de cada vez, o
+ * índice parcial da base garante). Reabrir NÃO apaga nada: o pessoal que
+ * estava na campanha (ativo=true) volta à fila e a data de fim é limpa
+ * (ao arquivar de novo, a equipa escolhe a data final). Devolve o aviso
+ * em português ou null quando se pode reabrir.
+ */
+export function problemaReabrirCampanha(
+  alvo: Pick<CampanhaHST, "estado"> | undefined | null,
+  abertas: number
+): string | null {
+  if (!alvo) return "Campanha não encontrada para reabrir.";
+  if (alvo.estado !== "arquivada") return "Só se reabre campanha arquivada.";
+  if (abertas > 0) return "Já há uma campanha aberta. Arquiva-a antes de reabrir outra.";
+  return null;
+}
+
 /** A medicação que uma pessoa toma (activo=false = pausada, nunca apagada). */
 export type MedicacaoTensaoHST = {
   id: string;

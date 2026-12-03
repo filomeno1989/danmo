@@ -22,8 +22,13 @@
  *       automaticamente o pessoal activo que ficou sem campanha;
  *       { acao: "datas", inicio } corrige o início da campanha aberta;
  *       { acao: "arquivar", fim? } fecha a campanha aberta na data de
- *       fim ESCOLHIDA (ou hoje); sem acao (ou "entrar") mete um
- *       colaborador na campanha aberta (409 se já estiver).
+ *       fim ESCOLHIDA (ou hoje);
+ *       { acao: "reabrir", id } traz de volta UMA campanha ARQUIVADA
+ *       (o caso real: fechou na sexta e o controle continua até dia
+ *       11/12): volta a aberta, a data de fim é limpa e o pessoal que
+ *       estava nela (ativo=true) reaparece na fila; nada é apagado;
+ *       sem acao (ou "entrar") mete um colaborador na campanha aberta
+ *       (409 se já estiver).
  * DELETE: TIRA o colaborador da campanha SEM apagar nada (a linha fica
  *         com ativo=false e a data de saída: é o histórico).
  */
@@ -34,6 +39,7 @@ import { autorizado, autorizadoEmAlguma, eErro, erroBase } from "@/lib/guarda-ap
 import {
   filtroMembrosRelatorio,
   problemaDatasCampanha,
+  problemaReabrirCampanha,
   proximoNumeroCampanha,
   type CampanhaHST,
   type LinhaCampanhaHST
@@ -115,7 +121,8 @@ export async function POST(req: NextRequest) {
   if (eErro(auth)) return auth;
   try {
     const corpo = (await req.json()) as {
-      acao?: "abrir" | "arquivar" | "entrar" | "datas";
+      acao?: "abrir" | "arquivar" | "entrar" | "datas" | "reabrir";
+      id?: string;
       colaborador_id?: number | null;
       colaborador_nome?: string;
       inicio?: string;
@@ -176,6 +183,32 @@ export async function POST(req: NextRequest) {
       }
       await update("hst_tensao_campanhas", `id=eq.${campanha.id}`, { inicio });
       return NextResponse.json({ ok: true });
+    }
+
+    if (acao === "reabrir") {
+      // Reabrir uma ARQUIVADA (o pessoal activo dela volta à fila, a
+      // data de fim é limpa e ao arquivar de novo escolhe-se outra data).
+      const abertas = await queryTudo<CampanhaHST>(
+        "hst_tensao_campanhas",
+        "select=*&estado=eq.aberta&order=numero.desc"
+      );
+      const id = String(corpo.id || "");
+      if (!id) {
+        return NextResponse.json({ ok: false, erro: "Indica a campanha a reabrir." }, { status: 400 });
+      }
+      const [alvo] = await queryTudo<CampanhaHST>(
+        "hst_tensao_campanhas",
+        `select=*&id=eq.${id}`
+      );
+      const aviso = problemaReabrirCampanha(alvo, abertas.length);
+      if (aviso) {
+        return NextResponse.json({ ok: false, erro: aviso }, { status: 409 });
+      }
+      await update("hst_tensao_campanhas", `id=eq.${alvo.id}`, {
+        estado: "aberta",
+        fim: null
+      });
+      return NextResponse.json({ ok: true, campanha: { ...alvo, estado: "aberta", fim: null } });
     }
 
     if (acao === "arquivar") {

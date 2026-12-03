@@ -1,23 +1,28 @@
 /**
- * PainelInicio - Conteúdo do "Início" (herói + cartões de fase + sobre).
+ * PainelInicio - Conteúdo do "Início" (herói + Trabalho de hoje + avisos
+ * + sobre).
  *
- * Componente de servidor: quem o chama fornece nome, cargo/nível e as
- * permissões da pessoa (matriz por utilizador, Fase 7 R1). Módulo sem
- * "ver" aparece DESFOCADO com etiqueta "Sem acesso" (o pedido do
- * Filomeno: no celular/tablet vê-se o home com as páginas desfocadas) -
- * o servidor das páginas/APIs decide sempre.
+ * Componente de servidor: quem o chama fornece nome, cargo/nível, as
+ * permissões da pessoa (matriz por utilizador, Fase 7 R1) e os números
+ * vivos dos módulos (numeros-server.ts, falha macio). Módulo sem "ver"
+ * aparece DESFOCADO com etiqueta "Sem acesso" (o pedido do Filomeno: no
+ * celular/tablet vê-se o home com as páginas desfocadas) - o servidor
+ * das páginas/APIs decide sempre.
+ *
+ * O progresso de migração SAIU (decisão do Filomeno): no lugar dos
+ * cartões de fase com pills "No ar" entrou o "Trabalho de hoje", com os
+ * números reais de cada módulo: obras na oficina, materiais em alerta,
+ * ferramentas na rua, campanha de tensão do HST e o dia a dia da Admin.
  */
 
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { HeroiSaudacao } from "@/components/heroi-saudacao";
 import {
+  AlertTriangle,
   Cake,
   CalendarClock,
-  CircleCheck,
   CircleSlash,
-  Shield,
-  KeyRound,
   Cog,
   Package,
   Briefcase,
@@ -34,6 +39,7 @@ import {
   type AlertaDoc,
   type Aniversariante
 } from "@/lib/rh";
+import { rotuloCampanhaHome, type NumerosHome } from "@/lib/numeros-home";
 
 /** Avisos do Quadro de Pessoal que o home mostra a quem tem acesso. */
 export type AvisosHome = {
@@ -61,6 +67,32 @@ const COR_SITUACAO_HOME: Record<AlertaDoc["situacao"], string> = {
   urgente: "bg-amber-500/20 text-amber-700 dark:text-amber-300",
   proximo: "bg-amber-500/10 text-amber-700 dark:text-amber-200/90"
 };
+
+/** Plural rápido para as etiquetas dos números. */
+function plural(n: number, um: string, muitos: string): string {
+  return n === 1 ? um : muitos;
+}
+
+/* ============ Chips dos números vivos ============ */
+
+/** Um número grande com a etiqueta (a "conta do dia" do cartão). */
+function ChipNumero({ n, texto }: { n: number; texto: string }) {
+  return (
+    <span className="inline-flex items-center gap-2 rounded-full bg-black/10 px-3 py-1.5 dark:bg-white/15">
+      <span className="text-lg leading-none font-bold tabular-nums">{n}</span>
+      <span className="text-[0.72rem] leading-none font-semibold">{texto}</span>
+    </span>
+  );
+}
+
+/** Chip só de texto (a campanha do HST e os estados sem número). */
+function ChipTexto({ texto }: { texto: string }) {
+  return (
+    <span className="inline-flex items-center rounded-full bg-black/10 px-3 py-1.5 text-[0.72rem] leading-none font-bold dark:bg-white/15">
+      {texto}
+    </span>
+  );
+}
 
 type CartaoFaseProps = {
   classeFundo: string;
@@ -109,8 +141,12 @@ function CartaoFase({
         </span>
         <h3 className={"mt-4 text-[1.05rem] font-bold " + corTitulo}>{titulo}</h3>
         <p className={"mt-1.5 text-[0.84rem] leading-relaxed " + corTexto}>{texto}</p>
-        <div className="mt-auto flex items-end justify-between gap-3 pt-5">
-          {pill}
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-5">
+          {pill ? (
+            <div className="flex flex-wrap items-center gap-2">{pill}</div>
+          ) : (
+            <span />
+          )}
           <span
             className={
               "flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors " +
@@ -167,10 +203,13 @@ export function PainelInicio({
   podeStock,
   podeFaturacao,
   podeQuadro,
+  podeAquisicao,
+  podeFerias,
+  podeHst,
   podeFerramentaria,
-  eAdmin,
   fundos,
-  avisos
+  avisos,
+  numeros
 }: {
   nome: string;
   quem: string;
@@ -178,23 +217,36 @@ export function PainelInicio({
   podeStock: boolean;
   podeFaturacao: boolean;
   podeQuadro: boolean;
+  podeAquisicao: boolean;
+  podeFerias: boolean;
+  podeHst: boolean;
   podeFerramentaria: boolean;
   eAdmin: boolean;
   fundos?: Parameters<typeof HeroiSaudacao>[0]["fundosIniciais"];
   avisos?: AvisosHome | null;
+  numeros?: NumerosHome | null;
 }) {
-  const pillNoAr = (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600/15 px-3 py-1 text-[0.72rem] font-bold text-emerald-700 dark:bg-white/15 dark:text-emerald-200">
-      <CircleCheck className="size-3.5" aria-hidden />
-      No ar
-    </span>
-  );
-  const pillConcluida = (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600/15 px-3 py-1 text-[0.72rem] font-bold text-emerald-700 dark:bg-white/15 dark:text-emerald-200">
-      <CircleCheck className="size-3.5" aria-hidden />
-      Concluída
-    </span>
-  );
+  const of = numeros?.oficina;
+  const st = numeros?.stock;
+  const fe = numeros?.ferramentaria;
+  const hs = numeros?.hst;
+  const ad = numeros?.admin;
+
+  // O cartão da Administração abre o primeiro módulo que a pessoa vê.
+  const hrefAdmin = podeFaturacao
+    ? "/faturacao"
+    : podeQuadro
+      ? "/rh/quadro"
+      : podeAquisicao
+        ? "/aquisicao"
+        : "/ferias/plano";
+  const rotuloAdmin = podeFaturacao
+    ? "Abrir a Faturação da Administração"
+    : podeQuadro
+      ? "Abrir o Quadro de Pessoal"
+      : podeAquisicao
+        ? "Abrir os Pedidos de Aquisição"
+        : "Abrir o Plano de Férias";
 
   return (
     <div className="space-y-5">
@@ -202,114 +254,155 @@ export function PainelInicio({
           Personalizar portal aparecem aqui também, em crossfade suave) */}
       <HeroiSaudacao nome={nome} quem={quem} fundosIniciais={fundos} />
 
-      {/* 2. Estado da migração (cartões de fase; os sem permissão ficam
-          desfocados, como o Filomeno pediu) */}
-      <section aria-label="Estado da migração" className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <CartaoFase
-          classeFundo="fase-verde text-emerald-950 dark:text-white"
-          icone={Shield}
-          tile="bg-emerald-600 text-white dark:bg-white/15 dark:text-white"
-          marcaAgua={Shield}
-          titulo="Fundação"
-          corTitulo="text-emerald-950 dark:text-white"
-          texto="Login protegido no servidor, tema claro/escuro unificado e auto-registo dos colegas."
-          corTexto="text-emerald-900/75 dark:text-white/75"
-          pill={pillConcluida}
-          seta="border-emerald-700/30 text-emerald-900 hover:bg-emerald-900/10 dark:border-white/35 dark:text-white dark:hover:bg-white/15"
-          href="#sobre"
-          rotulo="Fundação concluída: ver detalhes em Sobre este painel"
-        />
+      {/* 2. Trabalho de hoje: os números reais de cada módulo, um cartão
+          por área (os sem permissão ficam desfocados, como o Filomeno
+          pediu; um módulo sem resposta fica sem números e nunca parte
+          o Início) */}
+      <section aria-label="Trabalho de hoje" className="space-y-3" data-trabalho-hoje>
+        <div className="flex items-center gap-3">
+          <h2 className="text-lg font-bold tracking-tight">Trabalho de hoje</h2>
+          <span aria-hidden className="h-px flex-1 bg-border" />
+        </div>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <SemPermissaoAplicada permitido={podeOficina}>
+            <CartaoFase
+              classeFundo="fase-ambar text-amber-950 dark:text-white"
+              icone={Cog}
+              tile="bg-ambar text-[#101b2d] dark:bg-white/15 dark:text-white"
+              marcaAgua={Cog}
+              titulo="Oficina & Manutenção"
+              corTitulo="text-amber-950 dark:text-white"
+              texto={
+                of && of.avariadas > 0
+                  ? `${of.avariadas} ${plural(of.avariadas, "máquina avariada", "máquinas avariadas")} à espera de atenção. Ordens de Serviço, Checklist, Equipamentos, Faturação CdM e Relatórios, com exportações Excel e PDF ao padrão da marca.`
+                  : "Ordens de Serviço, Checklist, Equipamentos, Faturação CdM e Relatórios, com exportações Excel e PDF ao padrão da marca."
+              }
+              corTexto="text-amber-900/80 dark:text-white/75"
+              pill={
+                of ? (
+                  <ChipNumero
+                    n={of.abertas}
+                    texto={plural(of.abertas, "obra na oficina", "obras na oficina")}
+                  />
+                ) : null
+              }
+              seta="border-amber-700/40 text-amber-950 hover:bg-amber-900/10 dark:border-white/35 dark:text-white dark:hover:bg-white/15"
+              href="/oficina"
+              rotulo="Abrir a Oficina e Manutenção"
+            />
+          </SemPermissaoAplicada>
 
-        <SemPermissaoAplicada permitido={podeOficina}>
-          <CartaoFase
-            classeFundo="fase-ambar text-amber-950 dark:text-white"
-            icone={Cog}
-            tile="bg-ambar text-[#101b2d] dark:bg-white/15 dark:text-white"
-            marcaAgua={Cog}
-            titulo="Oficina & Manutenção"
-            corTitulo="text-amber-950 dark:text-white"
-            texto="Já está no ar: Ordens de Serviço, Checklist, Equipamentos, Faturação CdM e Relatórios, com exportações Excel e PDF ao padrão da marca."
-            corTexto="text-amber-900/80 dark:text-white/75"
-            pill={pillNoAr}
-            seta="border-amber-700/40 text-amber-950 hover:bg-amber-900/10 dark:border-white/35 dark:text-white dark:hover:bg-white/15"
-            href="/oficina"
-            rotulo="Abrir a Oficina e Manutenção"
-          />
-        </SemPermissaoAplicada>
+          <SemPermissaoAplicada permitido={podeStock}>
+            <CartaoFase
+              classeFundo="fase-vermelha text-red-950 dark:text-white"
+              icone={Package}
+              tile="bg-red-600 text-white dark:bg-white/15 dark:text-white"
+              marcaAgua={Package}
+              titulo="Gestão de Stock"
+              corTitulo="text-red-950 dark:text-white"
+              texto={
+                st && st.esgotados > 0
+                  ? `${st.esgotados} ${plural(st.esgotados, "material esgotado", "esgotados")} de ${st.activos} activos. Materiais, Entradas, Saídas, Painel, Relatórios e Configurações, com o stock nunca negativo.`
+                  : "Materiais, Entradas, Saídas, Painel, Relatórios e Configurações, com stock calculado no servidor e o stock nunca negativo."
+              }
+              corTexto="text-red-900/75 dark:text-white/75"
+              pill={
+                st ? (
+                  <ChipNumero
+                    n={st.alerta}
+                    texto={plural(st.alerta, "material em alerta", "materiais em alerta")}
+                  />
+                ) : null
+              }
+              seta="border-red-700/30 text-red-900 hover:bg-red-900/10 dark:border-white/35 dark:text-white dark:hover:bg-white/15"
+              href="/stock"
+              rotulo="Abrir a Gestão de Stock"
+            />
+          </SemPermissaoAplicada>
 
-        <SemPermissaoAplicada permitido={podeStock}>
-          <CartaoFase
-            classeFundo="fase-vermelha text-red-950 dark:text-white"
-            icone={Package}
-            tile="bg-red-600 text-white dark:bg-white/15 dark:text-white"
-            marcaAgua={Package}
-            titulo="Gestão de Stock"
-            corTitulo="text-red-950 dark:text-white"
-            texto="Já está no ar: Materiais, Entradas, Saídas, Painel, Relatórios e Configurações, com stock calculado no servidor e o stock nunca negativo."
-            corTexto="text-red-900/75 dark:text-white/75"
-            pill={pillNoAr}
-            seta="border-red-700/30 text-red-900 hover:bg-red-900/10 dark:border-white/35 dark:text-white dark:hover:bg-white/15"
-            href="/stock"
-            rotulo="Abrir a Gestão de Stock"
-          />
-        </SemPermissaoAplicada>
+          <SemPermissaoAplicada permitido={podeFerramentaria}>
+            <CartaoFase
+              classeFundo="fase-cinza text-slate-950 dark:text-white"
+              icone={Wrench}
+              tile="bg-slate-700 text-white dark:bg-white/15 dark:text-white"
+              marcaAgua={Wrench}
+              titulo="Ferramentaria"
+              corTitulo="text-slate-900 dark:text-white"
+              texto={
+                fe && fe.atrasadas > 0
+                  ? `${fe.atrasadas} com o prazo passado. Inventário, Empréstimos com devolução controlada, Danos, Ferramenteiros, Relatórios e Configurações.`
+                  : "Inventário, Empréstimos com devolução controlada, Danos, Ferramenteiros, Relatórios e Configurações, com disponibilidade e devoluções decididas no servidor."
+              }
+              corTexto="text-slate-900/75 dark:text-white/75"
+              pill={
+                fe ? <ChipNumero n={fe.naRua} texto="na rua" /> : null
+              }
+              seta="border-slate-700/30 text-slate-900 hover:bg-slate-900/10 dark:border-white/35 dark:text-white dark:hover:bg-white/15"
+              href="/ferramentaria"
+              rotulo="Abrir a Ferramentaria"
+            />
+          </SemPermissaoAplicada>
 
-        <SemPermissaoAplicada permitido={podeFaturacao || podeQuadro}>
-          <CartaoFase
-            classeFundo="fase-ambar text-amber-950 dark:text-white"
-            icone={Briefcase}
-            tile="bg-amber-600 text-white dark:bg-white/15 dark:text-white"
-            marcaAgua={Briefcase}
-            titulo="Admin. Oficinal"
-            corTitulo="text-amber-950 dark:text-white"
-            texto={
-              podeFaturacao
-                ? "No ar: Faturação com Cotações e Faturas, o Quadro de Pessoal com as duas listas (Porto e TCM), estagiários e tempo de quem veio transferido, e os Pedidos de Aquisição. O Portal HST também já está no ar; segue a Avaliação de Desempenho."
-                : "No ar: o Quadro de Pessoal com as duas listas (Porto e TCM), estagiários com decisão no fim, o tempo de quem veio transferido e os Pedidos de Aquisição. O Portal HST também já está no ar; segue a Avaliação de Desempenho."
-            }
-            corTexto="text-amber-900/75 dark:text-white/75"
-            pill={pillNoAr}
-            seta="border-amber-700/30 text-amber-900 hover:bg-amber-900/10 dark:border-white/35 dark:text-white dark:hover:bg-white/15"
-            href={podeFaturacao ? "/faturacao" : "/rh/quadro"}
-            rotulo={podeFaturacao ? "Abrir a Faturação da Administração" : "Abrir o Quadro de Pessoal"}
-          />
-        </SemPermissaoAplicada>
+          <SemPermissaoAplicada permitido={podeFaturacao || podeQuadro || podeAquisicao || podeFerias}>
+            <CartaoFase
+              classeFundo="fase-ambar text-amber-950 dark:text-white"
+              icone={Briefcase}
+              tile="bg-amber-600 text-white dark:bg-white/15 dark:text-white"
+              marcaAgua={Briefcase}
+              titulo="Admin. Oficinal"
+              corTitulo="text-amber-950 dark:text-white"
+              texto="Faturação com Cotações e Faturas, o Quadro de Pessoal com as duas listas (Porto e TCM), os Pedidos de Aquisição e o Plano de Férias."
+              corTexto="text-amber-900/75 dark:text-white/75"
+              pill={
+                <>
+                  {ad && ad.feriasHoje != null ? (
+                    <ChipNumero n={ad.feriasHoje} texto="de férias hoje" />
+                  ) : null}
+                  {ad && ad.aquisicaoMes != null ? (
+                    <ChipNumero
+                      n={ad.aquisicaoMes}
+                      texto={plural(ad.aquisicaoMes, "pedido este mês", "pedidos este mês")}
+                    />
+                  ) : null}
+                </>
+              }
+              seta="border-amber-700/30 text-amber-900 hover:bg-amber-900/10 dark:border-white/35 dark:text-white dark:hover:bg-white/15"
+              href={hrefAdmin}
+              rotulo={rotuloAdmin}
+            />
+          </SemPermissaoAplicada>
 
-        <SemPermissaoAplicada permitido={podeFerramentaria}>
-          <CartaoFase
-            classeFundo="fase-cinza text-slate-950 dark:text-white"
-            icone={Wrench}
-            tile="bg-slate-700 text-white dark:bg-white/15 dark:text-white"
-            marcaAgua={Wrench}
-            titulo="Ferramentaria"
-            corTitulo="text-slate-900 dark:text-white"
-            texto="No ar: Inventário, Empréstimos com devolução controlada, Danos, Ferramenteiros, Relatórios e Configurações, com disponibilidade e devoluções decididas no servidor."
-            corTexto="text-slate-900/75 dark:text-white/75"
-            pill={pillNoAr}
-            seta="border-slate-700/30 text-slate-900 hover:bg-slate-900/10 dark:border-white/35 dark:text-white dark:hover:bg-white/15"
-            href="/ferramentaria"
-            rotulo="Abrir a Ferramentaria"
-          />
-        </SemPermissaoAplicada>
-
-        <CartaoFase
-          classeFundo="fase-azul text-blue-950 dark:text-white"
-          icone={KeyRound}
-          tile="bg-blue-600 text-white dark:bg-white/15 dark:text-white"
-          marcaAgua={KeyRound}
-          titulo="Permissões & Contas"
-          corTitulo="text-blue-950 dark:text-white"
-          texto={
-            eAdmin
-              ? "No ar: aprova registos, cria contas, desactiva, faz reset de senha e dá a cada pessoa as suas permissões, página a página (Ver / Mexer / Apagar)."
-              : "No ar: os teus dados ficam em Os meus dados (menu do teu nome), com troca de senha e pedidos de alteração para a administração."
-          }
-          corTexto="text-blue-900/75 dark:text-white/75"
-          pill={pillNoAr}
-          seta="border-blue-700/30 text-blue-900 hover:bg-blue-900/10 dark:border-white/35 dark:text-white dark:hover:bg-white/15"
-          href={eAdmin ? "/permissoes" : "/perfil"}
-          rotulo={eAdmin ? "Abrir a página Permissões" : "Abrir Os meus dados"}
-        />
+          <SemPermissaoAplicada permitido={podeHst}>
+            <CartaoFase
+              classeFundo="fase-azul text-blue-950 dark:text-white"
+              icone={AlertTriangle}
+              tile="bg-blue-600 text-white dark:bg-white/15 dark:text-white"
+              marcaAgua={AlertTriangle}
+              titulo="Portal HST"
+              corTitulo="text-blue-950 dark:text-white"
+              texto="Painel, Acidentes, Áreas de Risco, EPIs, Tensão Arterial, Relatórios e Configuração, com o controle de tensão e a medicação de cada pessoa."
+              corTexto="text-blue-900/75 dark:text-white/75"
+              pill={
+                hs ? (
+                  <>
+                    <ChipTexto
+                      texto={rotuloCampanhaHome(hs.campanhaNumero, hs.diasCampanha)}
+                    />
+                    {hs.campanhaNumero != null && hs.membros > 0 ? (
+                      <ChipNumero
+                        n={hs.medidosHoje}
+                        texto={`de ${hs.membros} medidos hoje`}
+                      />
+                    ) : null}
+                  </>
+                ) : null
+              }
+              seta="border-blue-700/30 text-blue-900 hover:bg-blue-900/10 dark:border-white/35 dark:text-white dark:hover:bg-white/15"
+              href="/hst"
+              rotulo="Abrir o Portal HST"
+            />
+          </SemPermissaoAplicada>
+        </div>
       </section>
 
       {/* 2b. Avisos vivos do Quadro de Pessoal: aniversariantes do mes
@@ -439,17 +532,20 @@ export function PainelInicio({
             </div>
             <div className="mt-4 space-y-3 text-sm leading-relaxed text-muted-foreground">
               <p>
-                O conteúdo aqui visível decidimos juntos no final da migração: os
-                atalhos, avisos e números que realmente interessa à Danmo terem
-                logo à vista. Por agora serve de ponto de partida e mostra o
-                estado do caminho.
+                O Início mostra o que precisa de atenção hoje: as obras na
+                oficina, os materiais em alerta, as ferramentas na rua, o
+                controle de tensão do HST e os avisos do Quadro de Pessoal.
+                Cada cartão respeita as tuas permissões e abre o módulo a um
+                clique; se um número não aparecer, é porque o módulo não
+                respondeu, e o resto do Início continua.
               </p>
               <p>
-                As permissões são por utilizador, página a página: o menu mostra
-                toda a estrutura do portal e fica bloqueado (círculo com a barra)
-                onde a administração ainda não te deu acesso - os módulos por
-                migrar continuam marcados com a fase em que chegam. Tudo o que
-                for teu de trabalhar aparece destravado.
+                As permissões são por utilizador, página a página (Ver /
+                Mexer / Apagar): o menu mostra toda a estrutura do portal e
+                fica bloqueado (círculo com a barra) onde a administração
+                ainda não te deu acesso. Tudo o que for teu de trabalhar
+                aparece destravado, e o servidor recusa à mesma o que não é
+                teu.
               </p>
             </div>
           </CardContent>

@@ -13,8 +13,12 @@
  * CAMPANHA, além do geral. Quem não está na campanha mede normalmente
  * para controle pessoal (continua tudo nos cartões e no histórico).
  *
- * SEM CAMPANHA: a fila de sempre, com quem tem a última medição alta
- * (indica que devia medir todos os dias) e o estado do dia.
+ * SEM CAMPANHA (arquivada ou nunca aberta): a lista do dia fica VAZIA,
+ * o pessoal sai dali junto com o arquivamento (pedido do Filomeno) e
+ * só volta com uma campanha aberta: a próxima OU a mesma REABERTA pelo
+ * botão Reabrir nas fichas arquivadas e no Gerir campanha (o caso real:
+ * fechou na sexta e o controle continua até dia 11/12). Reabrir limpa a
+ * data de fim e traz de volta o pessoal que estava na campanha.
  *
  * Em ambos: indicadores do período com a parte alta EXPLÍCITA (X de Y
  * medições) e o selo "Com medicação" de quem está a tomar medicamento.
@@ -32,7 +36,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import {
-  campanhaTensao,
   classificarTensao,
   csvTensao,
   diasDeCampanha,
@@ -44,7 +47,6 @@ import {
   resumoTensaoPeriodo,
   rotuloCampanha,
   semAcentos,
-  type CampanhaPessoa,
   type CampanhaHST,
   type ColaboradorHST,
   type LinhaCampanhaHST,
@@ -204,13 +206,6 @@ export function TensaoClient() {
     () => resumoCampanha(membros, medicoes || [], hoje),
     [membros, medicoes, hoje]
   );
-
-  /* Sem campanha: a fila de sempre sobre TODAS as medições. */
-  const filaCampanha = useMemo(
-    () => (medicoes && !campanhaAberta ? campanhaTensao(medicoes, hoje) : []),
-    [medicoes, hoje, campanhaAberta]
-  );
-  const medidosHojeFila = filaCampanha.filter((p) => p.estado === "medido_hoje").length;
 
   /* Linhas prontas dos membros: alta (fila), nunca medido, em controle. */
   const linhasMembros = useMemo<LinhaMembro[]>(() => {
@@ -420,6 +415,21 @@ export function TensaoClient() {
     }
   }
 
+  async function reabrirCampanha(c: CampanhaHST) {
+    const rotuloAlvo = rotuloCampanha(c.numero);
+    if (!window.confirm(`Reabrir ${rotuloAlvo} (de ${fmtDataHst(c.inicio || "", true)} a ${fmtDataHst(c.fim || "", true)})? O pessoal que estava nela volta à fila do dia; ao arquivar de novo escolhes a nova data de fim.`)) return;
+    setAMembro(true);
+    try {
+      await enviar("/api/hst/campanha", { acao: "reabrir", id: c.id }, `${rotuloAlvo} reaberta.`);
+      setModalCampanha(false);
+      carregarCampanha();
+    } catch {
+      /* toast já avisou */
+    } finally {
+      setAMembro(false);
+    }
+  }
+
   async function entrarCampanha() {
     if (!novoMembro.trim()) {
       toast.warning("Escolhe o colaborador que entra na campanha.");
@@ -502,9 +512,9 @@ export function TensaoClient() {
 
   const estadoDia = campanhaAberta
     ? campanhaResumo.medidosHoje === campanhaResumo.total && campanhaResumo.total > 0
-    : medidosHojeFila === filaCampanha.length && filaCampanha.length > 0;
-  const totalDia = campanhaAberta ? campanhaResumo.total : filaCampanha.length;
-  const feitosDia = campanhaAberta ? campanhaResumo.medidosHoje : medidosHojeFila;
+    : false;
+  const totalDia = campanhaAberta ? campanhaResumo.total : 0;
+  const feitosDia = campanhaAberta ? campanhaResumo.medidosHoje : 0;
   const proximaCampanha = proximoNumeroCampanha(arquivadas[0]?.numero);
 
   return (
@@ -536,7 +546,7 @@ export function TensaoClient() {
         <Button onClick={() => abrirModal()}>Nova Medição</Button>
       </Cabeca>
 
-      {/* Campanha numerada (aberta) ou fila simples (sem campanha) */}
+      {/* Campanha numerada (aberta) ou estado arquivado (fila vazia) */}
       <section aria-label="Campanha diária" className="card-sombra rounded-lg border border-border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -552,11 +562,20 @@ export function TensaoClient() {
           </div>
           <div className="flex items-center gap-2">
             <span data-campanha-contador className="text-sm font-bold">
-              Hoje: {feitosDia} de {totalDia} medidos
+              {campanhaAberta ? `Hoje: ${feitosDia} de ${totalDia} medidos` : "Sem campanha aberta"}
             </span>
-            <span className={`rounded-full px-2.5 py-0.5 text-[0.72rem] font-bold ${estadoDia && totalDia > 0 ? CORES_CLS.normal : CORES_CLS.alta}`}>
-              {totalDia === 0 ? "Sem fila" : estadoDia ? "Dia completo" : "Falta medir"}
-            </span>
+            {campanhaAberta ? (
+              <span className={`rounded-full px-2.5 py-0.5 text-[0.72rem] font-bold ${estadoDia && totalDia > 0 ? CORES_CLS.normal : CORES_CLS.alta}`}>
+                {totalDia === 0 ? "Sem fila" : estadoDia ? "Dia completo" : "Falta medir"}
+              </span>
+            ) : (
+              <span
+                className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[0.72rem] font-bold text-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+                data-campanha-arquivada-selo
+              >
+                {arquivadas.length > 0 ? "Arquivada" : "Sem fila"}
+              </span>
+            )}
           </div>
         </div>
 
@@ -592,39 +611,44 @@ export function TensaoClient() {
         ) : (
           <>
             <p className="mt-3 text-xs text-muted-foreground">
-              Sem campanha aberta: a fila junta TODOS os que têm a última medição alta. Abre a campanha em Gerir campanha para escolher o pessoal do controle, ter a percentagem sobre eles e poder arquivar com relatório depois.
+              {arquivadas.length > 0
+                ? "Campanha arquivada: o pessoal sai da fila do dia (continua tudo nos cartões e no histórico). Reabre a campanha arquivada com o botão Reabrir nas fichas abaixo ou abre a próxima em Gerir campanha para o controle continuar."
+                : "Sem campanha aberta: abre a campanha em Gerir campanha para escolher o pessoal do controle, ter a percentagem sobre eles e poder arquivar com relatório depois."}
             </p>
             {semCampanha > 0 ? (
               <p className="mt-1 text-xs font-semibold text-amber-600" data-sem-campanha>
                 Já há {semCampanha} pessoa(s) em controle da fase anterior sem número de campanha: ao abrir {rotuloCampanha(proximaCampanha)} entram automaticamente.
               </p>
             ) : null}
-            {filaCampanha.length === 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">Nenhum colega com a última medição alta. A fila fica vazia até aparecer alguém com tensão alta.</p>
-            ) : (
-              <ul className="mt-3 space-y-2">
-                {filaCampanha.map((p) => (
-                  <LinhaCampanha key={p.nome} pessoa={p} codigo={codigoDe[p.nome] || ""} medicacao={(medDe[p.nome] || []).join(", ")} onMedir={() => abrirModal(p.nome)} />
-                ))}
-              </ul>
-            )}
           </>
         )}
 
-        {/* Campanhas arquivadas: consulta e relatório a qualquer momento */}
+        {/* Campanhas arquivadas: relatório a qualquer momento + REABRIR */}
         {arquivadas.length > 0 ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3" data-campanhas-arquivadas>
             <Archive className="size-4 text-muted-foreground" aria-hidden />
             <span className="text-xs font-semibold text-muted-foreground">Arquivadas:</span>
             {arquivadas.map((c) => (
-              <Link
-                key={c.id}
-                href={`/imprimir/hst/tensao?campanha=${c.id}`}
-                className="rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold hover:bg-muted"
-                title="Abrir o relatório desta campanha"
-              >
-                {rotuloCampanha(c.numero)}: {fmtDataHst(c.inicio || "", true)} a {fmtDataHst(c.fim || "", true)} | relatório
-              </Link>
+              <span key={c.id} className="inline-flex items-center gap-1.5">
+                <Link
+                  href={`/imprimir/hst/tensao?campanha=${c.id}`}
+                  className="rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold hover:bg-muted"
+                  title="Abrir o relatório desta campanha"
+                >
+                  {rotuloCampanha(c.numero)}: {fmtDataHst(c.inicio || "", true)} a {fmtDataHst(c.fim || "", true)} | relatório
+                </Link>
+                {!campanhaAberta ? (
+                  <button
+                    type="button"
+                    data-reabrir={c.id}
+                    onClick={() => reabrirCampanha(c)}
+                    className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-800 hover:bg-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-900/60"
+                    title="Traz esta campanha de volta com o pessoal que estava nela"
+                  >
+                    Reabrir
+                  </button>
+                ) : null}
+              </span>
             ))}
           </div>
         ) : null}
@@ -950,6 +974,24 @@ export function TensaoClient() {
                   ? `O pessoal já em controle (${semCampanha} pessoa(s)) entra automaticamente nesta campanha.`
                   : "Depois de abrir, escolhe aqui o pessoal que entra no controle."}
               </p>
+              {arquivadas.length > 0 ? (
+                <div className="w-full space-y-2 border-t pt-3" data-reabrir-lista>
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Reabrir uma campanha arquivada</h3>
+                  {arquivadas.map((c) => (
+                    <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                      <span className="text-sm font-bold">
+                        {rotuloCampanha(c.numero)}: {fmtDataHst(c.inicio || "", true)} a {fmtDataHst(c.fim || "", true)}
+                      </span>
+                      <Button size="sm" variant="outline" onClick={() => reabrirCampanha(c)} disabled={aMembro}>
+                        Reabrir
+                      </Button>
+                    </div>
+                  ))}
+                  <p className="text-xs text-muted-foreground">
+                    Reabrir traz de volta o pessoal que estava na campanha e limpa a data de fim; ao arquivar de novo escolhes a data final.
+                  </p>
+                </div>
+              ) : null}
             </div>
           )}
         </div>
@@ -1002,35 +1044,6 @@ export function TensaoClient() {
 }
 
 /* ============ Peças ============ */
-
-function LinhaCampanha({ pessoa, codigo, medicacao, onMedir }: { pessoa: CampanhaPessoa; codigo: string; medicacao: string; onMedir: () => void }) {
-  const medido = pessoa.estado === "medido_hoje";
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2" data-campanha-linha>
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-sm font-bold">{pessoa.nome}</span>
-          {codigo ? <span className="shrink-0 text-xs font-semibold text-muted-foreground">{codigo}</span> : null}
-          {medicacao ? <span className={SELO_MEDICACAO} title={medicacao}>Com medicação</span> : null}
-        </div>
-        <div className="mt-0.5 text-xs text-muted-foreground">
-          Última: {pessoa.ultima.sistolica}/{pessoa.ultima.diastolica} em {fmtDataHst(pessoa.ultima.data_medicao, true)} | {pessoa.classificacao.texto}
-        </div>
-        {medicacao ? <div className="mt-0.5 text-xs text-violet-600">Medicação: {medicacao}</div> : null}
-      </div>
-      <div className="flex items-center gap-2">
-        <span className={`rounded-full px-2.5 py-0.5 text-[0.72rem] font-bold ${medido ? CORES_CLS.normal : CORES_CLS.alta}`} data-estado-campanha>
-          {medido ? "Medido hoje" : `Não medido há ${pessoa.diasSemMedir} dia(s)`}
-        </span>
-        {!medido && (
-          <Button size="sm" variant="outline" onClick={onMedir}>
-            Medir
-          </Button>
-        )}
-      </div>
-    </li>
-  );
-}
 
 function LinhaMembro({ linha, codigo, onMedir }: { linha: LinhaMembro; codigo: string; onMedir: () => void }) {
   const corBorda =

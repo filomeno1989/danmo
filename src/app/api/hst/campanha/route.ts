@@ -208,6 +208,15 @@ export async function POST(req: NextRequest) {
         estado: "aberta",
         fim: null
       });
+      // Marca antiga do arquivar (o arquivar da fase 11 inicial tocava no
+      // pessoal): quem ficou ativo=false com o fim da campanha volta à
+      // campanha, igual ao que o papel arquivado já considerava.
+      if (alvo.fim) {
+        await update("hst_tensao_campanha", `campanha_id=eq.${alvo.id}&ativo=eq.false&fim=eq.${alvo.fim}`, {
+          ativo: true,
+          fim: null
+        });
+      }
       return NextResponse.json({ ok: true, campanha: { ...alvo, estado: "aberta", fim: null } });
     }
 

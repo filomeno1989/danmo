@@ -37,6 +37,7 @@ import {
   AlertTriangle,
   Wrench,
   KeyRound,
+  HardHat,
   ClipboardList,
   Settings,
   ChevronRight,
@@ -86,6 +87,7 @@ const ICONES: Record<string, LucideIcon> = {
   AlertTriangle,
   Wrench,
   KeyRound,
+  HardHat,
   ClipboardList,
   Settings
 };

@@ -242,7 +242,7 @@ export function statsMes(viagens: ViagemComViatura[]): StatsMes {
 export function custoLitroMedio(viagens: ViagemComViatura[]): number | null {
   let litros = 0;
   let custo = 0;
-  for (const v de viagens) {
+  for (const v of viagens) {
     const l = num(v.litros);
     const val = num(v.valor_abastecimento);
     if (l !== null && l > 0 && val !== null && val > 0) {

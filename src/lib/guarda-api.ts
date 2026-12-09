@@ -4,7 +4,7 @@
  * Toda a escrita e leitura sensível passa aqui primeiro:
  * 1. Tem de haver sessão válida (cookie httpOnly);
  * 2. A acção pedida (ver/mexer/apagar) tem de estar permitida na matriz
- *    POR UTILIZADOR da base de dados para a PÁGICA a que a rota pertence
+ *    POR UTILIZADOR da base de dados para a PÁGINA a que a rota pertence
  *    - o navegador não decide sozinho (Fase 7 R1).
  */
 

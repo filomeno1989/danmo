@@ -66,6 +66,11 @@ const estadosDoMes = (pct, total) => {
   };
 };
 
+/* Os pct dos 12 meses do ano corrente (os meses ainda sem dados reais
+   no ano levam valores para a comparação mês/mês funcionar sempre: os
+   fixtures seguem o calendário para o teste rodar em qualquer mês) */
+const PCT_2026 = [82.5, 84.1, 79.9, 85.3, 83.2, 86.0, 81.7, 84.9, 83.5, 87.2, 86.1, 85.4];
+
 const PAINEL = {
   ok: true,
   meta: META,
@@ -76,9 +81,9 @@ const PAINEL = {
     horasA: 100000 + i * 1000,
     parado: 20000 - i * 500,
     total: 124000,
-    pct: [82.5, 84.1, 79.9, 85.3, 83.2, 86.0, 81.7, 84.9, 83.5, 87.2, 0, 0][i],
-    maquinas: i < 10 ? 249 : 0,
-    estados: estadosDoMes([82.5, 84.1, 79.9, 85.3, 83.2, 86.0, 81.7, 84.9, 83.5, 87.2, 0, 0][i], 124000)
+    pct: PCT_2026[i],
+    maquinas: i <= AGORA.getMonth() ? 249 : 0,
+    estados: estadosDoMes(PCT_2026[i], 124000)
   })),
   comparacaoAnos: [
     { ano: 2022, pct: 71.4, horasA: 1200000, total: 1680000 },
@@ -449,6 +454,18 @@ let postsSemana = [];
     return !!(h.compareDocumentPosition(tabela) & Node.DOCUMENT_POSITION_PRECEDING);
   });
   ok("Grelha: paradas ficam abaixo da grelha em largura total", paradasAbaixo);
+  // alternador Lista / Grelha das paradas (o estilo que o Filomeno gostou no Quadro do RH)
+  const cartaoParadas = pagina.locator("div.card-sombra:has(h2:has-text('Paradas neste momento'))");
+  ok("Grelha: paradas abrem em LISTA por defeito", (await cartaoParadas.locator("ul[data-paradas-lista]").count()) === 1);
+  ok("Grelha: alternador marca Lista como activa", (await cartaoParadas.locator("button[aria-pressed='true']:has-text('Lista')").count()) === 1);
+  await cartaoParadas.locator("button:has-text('Grelha')").click();
+  await pagina.waitForTimeout(300);
+  ok("Grelha: alternador troca para as pílulas compactas", (await cartaoParadas.locator("ul[data-paradas-grelha]").count()) === 1);
+  ok("Grelha: pílulas mantêm as 14 paradas", (await localizadorParadas.count()) === 14, String(await localizadorParadas.count()));
+  await cartaoParadas.locator("button:has-text('Lista')").click();
+  await pagina.waitForTimeout(300);
+  ok("Grelha: regresso à lista limpa", (await cartaoParadas.locator("ul[data-paradas-lista]").count()) === 1);
+  ok("Grelha: lista mantém as 14 paradas e o chip de dias", (await localizadorParadas.count()) === 14 && /\d+d/.test(await localizadorParadas.first().innerText()), String(await localizadorParadas.count()));
   await pagina.locator("button:has-text('Inactivas')").click();
   await pagina.waitForTimeout(500);
   ok("Grelha: toggle Inactivas traz a 99-99 (modo auditoria)", (await pagina.locator("th:has-text('99-99')").count()) > 0);

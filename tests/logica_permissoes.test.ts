@@ -110,12 +110,13 @@ describe("pode(): as 3 marcas", () => {
 });
 
 describe("PAGINAS: o mapa das páginas atribuíveis", () => {
-  test("são as 50 páginas reais dos 8 módulos no ar (18 + 6 da Faturação + 3 do RH + 4 da Aquisição + 4 das Férias + 7 do HST + 8 da Ferramentaria), com as Escalas ocultas fora da matriz", () => {
-    expect(PAGINAS.length).toBe(50);
+  test("são as 53 páginas reais dos 9 módulos no ar (18 + 6 da Faturação + 3 do RH + 4 da Aquisição + 4 das Férias + 7 do HST + 8 da Ferramentaria + 3 do DT), com as Escalas ocultas fora da matriz", () => {
+    expect(PAGINAS.length).toBe(53);
     const modulos = new Set(PAGINAS.map((p) => p.modulo));
     expect([...modulos].sort()).toEqual([
       "admin",
       "disponibilidade",
+      "dt",
       "ferramentaria",
       "hst",
       "oficina",

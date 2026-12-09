@@ -12,15 +12,18 @@
  *
  * Do lado direito: horas do mês por estado, resumo por semana e a
  * legenda. As máquinas paradas neste momento (transições e obras em
- * curso) ficam em largura total logo abaixo da grelha, sem corte, com
- * os dias de paragem - a mais antiga primeiro. Máquinas inactivas não
+ * curso) ficam em largura total logo abaixo da grelha, sem corte, em
+ * LISTA limpa (uma linha por máquina, a mais antiga no topo, chip de
+ * idade: 3+ dias âmbar, 7+ dias vermelho) com o alternador Lista /
+ * Grelha do estilo do Quadro do RH para quem preferir as pílulas
+ * compactas. Máquinas inactivas não
  * entram por defeito: o toggle Inactivas traz o histórico de volta
  * (modo auditoria); a gestão delas continua nas configurações da
  * oficina.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Eraser, Save, Wrench } from "lucide-react";
+import { Eraser, LayoutGrid, List, Save, Wrench } from "lucide-react";
 import { Cabeca, Etiqueta, Rodar, enviar, pedir } from "@/components/oficina/ui-bits";
 import { Modal } from "@/components/ui/modal";
 import { toast } from "sonner";
@@ -104,6 +107,7 @@ export function GrelhaClient({ podeEditar, podeApagar }: { podeEditar: boolean; 
   const [gravarA, setGravarA] = useState(false);
   const [diaAberto, setDiaAberto] = useState<EditarDia | null>(null);
   const [verInactivas, setVerInactivas] = useState(false);
+  const [vistaParadas, setVistaParadas] = useState<"lista" | "grelha">("lista");
 
   const ano = Number(mes.slice(0, 4));
   const nMes = Number(mes.slice(5, 7));
@@ -477,20 +481,96 @@ export function GrelhaClient({ podeEditar, podeApagar }: { podeEditar: boolean; 
           </div>
 
           {/* PARADAS EM CURSO - em largura total abaixo da grelha: a coluna lateral não
-              escalava e o corte às 12 escondia paradas reais sem ninguém saber */}
+              escalava e o corte às 12 escondia paradas reais sem ninguém saber.
+              Em LISTA por defeito (uma linha por máquina, chip de idade) e pílulas
+              compactas para quem preferir, alternador no estilo do Quadro do RH */}
           <div className="card-sombra p-4">
-            <h2 className="flex items-center gap-2 text-sm font-semibold">
-              <Wrench className="size-4" /> Paradas neste momento
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <Wrench className="size-4" /> Paradas neste momento
+                {paradas.length > 0 && (
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums text-muted-foreground">
+                    {paradas.length}
+                  </span>
+                )}
+              </h2>
               {paradas.length > 0 && (
-                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums text-muted-foreground">
-                  {paradas.length}
-                </span>
+                <div className="ml-auto flex overflow-hidden rounded-md border border-input">
+                  <button
+                    type="button"
+                    onClick={() => setVistaParadas("lista")}
+                    aria-pressed={vistaParadas === "lista"}
+                    title="Paradas em lista, a mais antiga no topo"
+                    className={cn(
+                      "inline-flex h-7 items-center gap-1.5 px-2 text-xs font-medium",
+                      vistaParadas === "lista" ? "bg-primario text-white" : "bg-background hover:bg-muted"
+                    )}
+                  >
+                    <List className="size-3.5" aria-hidden />
+                    Lista
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVistaParadas("grelha")}
+                    aria-pressed={vistaParadas === "grelha"}
+                    title="Paradas em pílulas compactas"
+                    className={cn(
+                      "inline-flex h-7 items-center gap-1.5 px-2 text-xs font-medium",
+                      vistaParadas === "grelha" ? "bg-primario text-white" : "bg-background hover:bg-muted"
+                    )}
+                  >
+                    <LayoutGrid className="size-3.5" aria-hidden />
+                    Grelha
+                  </button>
+                </div>
               )}
-            </h2>
+            </div>
             {paradas.length === 0 ? (
               <p className="mt-2 text-xs text-muted-foreground">Nenhuma máquina parada com estado aberto.</p>
+            ) : vistaParadas === "lista" ? (
+              <ul className="mt-2 divide-y" data-paradas-lista>
+                {paradas.map((t) => {
+                  const dias = diasParadosDe(t.inicio);
+                  return (
+                    <li
+                      key={t.id}
+                      title={`${t.code} parada desde ${t.inicio.slice(0, 10)} (${dias} dias contando o dia de entrada)`}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-xs"
+                    >
+                      <span className="min-w-0 flex-1 basis-40 truncate">
+                        <span className="font-semibold">{t.code}</span>{" "}
+                        <span className="text-muted-foreground">{t.nome}</span>
+                      </span>
+                      <Etiqueta cor={COR_ESTADO_DIA[t.estado] || "bg-muted text-muted-foreground"}>{t.estado}</Etiqueta>
+                      {t.obra && (
+                        <a
+                          href={`/oficina/ordens/${t.os_id}`}
+                          className="shrink-0 text-primario hover:underline dark:text-primario-forte"
+                        >
+                          Obra {t.obra}
+                        </a>
+                      )}
+                      <span className="shrink-0 text-muted-foreground">
+                        desde {t.inicio.slice(8, 10)}/{t.inicio.slice(5, 7)}
+                      </span>
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-md px-1.5 py-0.5 text-center font-semibold tabular-nums",
+                          dias >= 7
+                            ? "bg-erro-bg text-erro"
+                            : dias >= 3
+                              ? "bg-ambar-claro text-ambar-texto"
+                              : "bg-muted text-muted-foreground"
+                        )}
+                      >
+                        {dias}d
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
             ) : (
-              <ul className="mt-2 flex flex-wrap gap-1.5">
+              <ul className="mt-2 flex flex-wrap gap-1.5" data-paradas-grelha>
                 {paradas.map((t) => (
                   <li
                     key={t.id}

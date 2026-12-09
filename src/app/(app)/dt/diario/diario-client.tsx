@@ -306,7 +306,7 @@ export function DiarioClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
 
   function exportarCSV() {
     const conteudo = csvDiario(viagensMes);
-    const blob = new Blob(["\\ufeff", conteudo], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob(["\ufeff", conteudo], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     const nome = semAcentos(viatura?.matricula || "viatura").replace(/\s+/g, "-");

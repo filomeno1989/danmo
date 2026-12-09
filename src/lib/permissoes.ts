@@ -179,19 +179,25 @@ export const MODULOS: Modulo[] = [
     ]
   },
   {
+    id: "dt",
+    label: "Departamento Técnico",
+    icone: "HardHat",
+    // No ar: o Diário de Bordo de Viaturas (o papel DAN_DTEC do DT passou
+    // a sistema, com painel para a direcção e impressão fiel da folha).
+    fase: 0,
+    sub: [
+      { label: "Painel", href: "/dt", pagina: "dt" },
+      { label: "Diário de Bordo", href: "/dt/diario", pagina: "dt.diario" },
+      { label: "Viaturas", href: "/dt/viaturas", pagina: "dt.viaturas" }
+    ]
+  },
+  {
     id: "permissoes",
     label: "Permissões",
     icone: "KeyRound",
     // No ar (R1): a página em si é só para a administração; os outros
     // vê-la-ão bloqueada no menu, como o resto da estrutura.
     fase: 0
-  },
-  {
-    id: "gestao",
-    label: "Gestão & Registos",
-    icone: "ClipboardList",
-    fase: 0,
-    dev: true
   }
 ];
 

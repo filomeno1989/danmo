@@ -32,6 +32,11 @@
 --   O resto bate certo com a fase 1: Diario de Pessoal (Sequencia,
 --   Nome, Caracha, Empresa), Tabela das Avarias (Motivo, Causa,
 --   Solucao, Consequencia) e as 4 assinaturas no monitoria_mcsq.
+--
+--   3) A CRIACAO COMPLETA: o preenchimento do MCSQ agora abre as duas
+--      frentes de uma vez. A ordem do Monitoria passa a ter a coluna
+--      os_oficina_id para guardar a OS que nasce la na oficina
+--      (mesma maquina, mesma avaria), evitando criar duas vezes.
 -- ================================================================
 
 -- 1) LINHAS DA DESCRICAO DA ORDEM (Sequencia 1-5 + Rubrica) ------
@@ -55,3 +60,9 @@ alter table public.monitoria_mcsq_materiais add column if not exists codigo text
 alter table public.monitoria_mcsq_materiais add column if not exists rubrica text;
 alter table public.monitoria_mcsq_materiais drop column if exists unidade;
 alter table public.monitoria_mcsq_materiais drop column if exists observacao;
+
+-- 3) O LINK COM A OFICINA -----------------------------------------
+--    A ordem do Monitoria guarda o id da OS que nasceu na oficina
+--    quando o MCSQ foi preenchido (as duas aberturas em um so
+--    preenchimento, sem duplicar trabalho).
+alter table public.monitoria_ordens add column if not exists os_oficina_id bigint;

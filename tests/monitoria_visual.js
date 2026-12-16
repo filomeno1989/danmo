@@ -55,7 +55,8 @@ const ORDENS = [
     observacoes: null,
     criado_por: "Filomeno",
     criado_em: "2026-12-10T08:00:00Z",
-    atualizado_em: "2026-12-14T08:00:00Z"
+    atualizado_em: "2026-12-14T08:00:00Z",
+    os_oficina_id: 88
   },
   {
     id: 2,
@@ -112,6 +113,14 @@ const HISTORICO = [
   }
 ];
 
+/* A frota (o mesmo filtro da oficina, servido pela API da monitoria). */
+const EQUIPAMENTOS = [
+  { id: 7, code: "ES-100", name: "Espalhador anual", fleet_type: "Espalhador anual", active: true },
+  { id: 8, code: "RT-240", name: "Retroescavadora", fleet_type: "Retroescavadora", active: true },
+  { id: 9, code: "CV-310", name: "Compactador", fleet_type: "Compactador", active: true },
+  { id: 10, code: "TL-450", name: "Tractor", fleet_type: "Tractor", active: true }
+];
+
 const MCSQ = {
   id: 1,
   ordem_id: 1,
@@ -162,14 +171,20 @@ let postsMcsq = [];
       if (idQ) {
         const ordem = ORDENS.find((o) => o.id === idQ);
         return rota.fulfill({
-          json: { ok: true, ordem, historico: HISTORICO.filter((h) => h.ordem_id === idQ), mcsq: idQ === 1 ? MCSQ : null }
+          json: {
+            ok: true,
+            ordem,
+            historico: HISTORICO.filter((h) => h.ordem_id === idQ),
+            mcsq: idQ === 1 ? MCSQ : null,
+            equipamentos: EQUIPAMENTOS
+          }
         });
       }
-      return rota.fulfill({ json: { ok: true, ordens: ORDENS } });
+      return rota.fulfill({ json: { ok: true, ordens: ORDENS, equipamentos: EQUIPAMENTOS } });
     }
     const corpo = rota.request().postDataJSON();
     postsOrdens.push(corpo);
-    return rota.fulfill({ json: { ok: true, ordem: null } });
+    return rota.fulfill({ json: { ok: true, ordem: null, os_id: 99 } });
   });
 
   await contexto.route("**/api/monitoria/mcsq*", (rota) => {
@@ -187,6 +202,7 @@ let postsMcsq = [];
           materiais: MATERIAIS,
           avarias: AVARIAS,
           historico: HISTORICO,
+          equipamentos: EQUIPAMENTOS,
           sugestoes: SUGESTOES
         }
       });
@@ -216,6 +232,7 @@ let postsMcsq = [];
   ok("Lista: ES-100 na tabela", (await pagina.locator("[data-tabela-ordens]").innerText()).includes("ES-100"));
   ok("Lista: 2 abertas no chip Abertas", (await pagina.locator("[data-chip-filtro='abertas']").innerText()).includes("2"));
   ok("Lista: link MCSQ na linha 1", (await pagina.locator("a[href='/monitoria/ordens/1']").count()) === 1);
+  ok("Lista: chip da OS na oficina na linha 1", (await pagina.locator("a[href='/oficina/ordens/88']").count()) === 1);
   ok("Lista: chip fechada com 1", (await pagina.locator("[data-chip-estado='fechada']").innerText()).includes("1"));
 
   // filtro Todas mostra as 3
@@ -232,16 +249,66 @@ let postsMcsq = [];
   await pagina.locator("[data-chip-filtro='abertas']").click();
   await pagina.waitForTimeout(300);
 
-  // criar ordem pelo formulario partilhado
+  // criar ordem = o preenchimento COMPLETO do MCSQ, com as duas aberturas
   await pagina.locator("[data-btn-nova-ordem]").click();
   await pagina.waitForTimeout(300);
-  ok("Lista: modal de nova ordem abre", (await pagina.locator("[data-modal-ordem]").count()) === 1);
-  await pagina.getByLabel("Nº da máquina *").fill("EQ-900");
+  ok("Lista: modal do novo MCSQ abre", (await pagina.locator("[data-modal-ordem]").count()) === 1);
+  ok("Lista: as 4 secções do MCSQ no formulário", (await pagina.locator("[data-novo-descricoes]").count()) === 1 && (await pagina.locator("[data-novo-pessoal]").count()) === 1 && (await pagina.locator("[data-novo-materiais]").count()) === 1 && (await pagina.locator("[data-novo-avarias]").count()) === 1);
+  ok("Lista: a secção das duas aberturas está lá", (await pagina.locator("[data-novo-oficina]").count()) === 1);
+  // a máquina puxa-se com o MESMO filtro da oficina (TL-450: livre no mock,
+  // porque a ES-100 já tem ordem aberta e o guard duplicado a bloqueia)
+  await pagina.locator("button#m-equip").click();
+  await pagina.waitForTimeout(200);
+  await pagina.locator("input[aria-label='Pesquisar máquina']").fill("TL");
+  await pagina.waitForTimeout(200);
+  await pagina.locator("li button[role='option']:has-text('TL-450')").first().click();
+  await pagina.waitForTimeout(200);
+  ok("Lista: máquina puxada da frota, como na oficina", (await pagina.locator("[data-maquina-escolhida]").innerText()).includes("TL-450"));
   await pagina.getByLabel("Tempo estimado de diagnóstico (horas) *").fill("3");
-  await pagina.locator("button:has-text('Registar')").click();
+  await pagina.getByLabel("Descrição da ordem de serviço (resumo)").fill("Fuga hidráulica no cilindro de levante");
+  await pagina.getByLabel("Sector da OS *").selectOption("Mecânica");
+  await pagina.getByLabel("Estado físico da máquina *").selectOption("Avariada");
+  await pagina.locator("button:has-text('+ Adicionar linha da descrição')").click();
+  await pagina.getByLabel("Linha 1 da descrição").fill("A máquina entrou com fuga hidráulica");
+  await pagina.locator("button:has-text('+ Adicionar colaborador')").click();
+  await pagina.getByLabel("Nome do colaborador 1").fill("Jones Gordo");
+  await pagina.getByLabel("Caracha 1").fill("DM-042");
+  await pagina.locator("button:has-text('+ Adicionar material')").click();
+  await pagina.getByLabel("Código do material 1").fill("VED-114");
+  await pagina.getByLabel("Descrição do material 1").fill("Vedante do cilindro de levante");
+  await pagina.getByLabel("Quantidade 1").fill("2");
+  await pagina.locator("button:has-text('+ Adicionar avaria')").click();
+  await pagina.getByLabel("Motivo da avaria 1").fill("Fuga hidráulica");
+  await pagina.locator("[data-btn-oficina-aberta]").click();
+  await pagina.waitForTimeout(500);
+  const criar = postsOrdens.filter((p) => p.action === "criar")[0];
+  ok("Lista: POST criar completo com oficina=aberta", Boolean(criar) && criar.oficina === "aberta");
+  ok("Lista: POST criar leva a máquina puxada e o diagnóstico", Boolean(criar) && criar.n_maquina === "TL-450" && criar.equipment_id === 10 && criar.tempo_diag_horas === "3");
+  ok("Lista: POST criar leva as linhas do MCSQ", (criar.descricoes || []).length === 1 && (criar.pessoal || []).length === 1 && (criar.materiais || []).length === 1 && (criar.avarias || []).length === 1);
+  ok("Lista: POST criar leva o sector e o estado físico da OS", criar.os_sector === "Mecânica" && criar.os_status_fisico === "Avariada");
+
+  // segunda abertura: gravar e IR preencher a OS la na oficina
+  // (outra máquina: a ES-100 já ficou aberta com a primeira criação)
+  await pagina.locator("[data-btn-nova-ordem]").click();
+  await pagina.waitForTimeout(300);
+  await pagina.locator("button#m-equip").click();
+  await pagina.waitForTimeout(200);
+  await pagina.locator("input[aria-label='Pesquisar máquina']").fill("CV");
+  await pagina.waitForTimeout(200);
+  await pagina.locator("li button[role='option']:has-text('CV-310')").first().click();
+  await pagina.waitForTimeout(200);
+  await pagina.getByLabel("Tempo estimado de diagnóstico (horas) *").fill("2");
+  await pagina.getByLabel("Descrição da ordem de serviço (resumo)").fill("Vazamento no circuito de travagem");
+  await pagina.getByLabel("Sector da OS *").selectOption("Mecânica");
+  await pagina.getByLabel("Estado físico da máquina *").selectOption("Avariada");
+  await pagina.locator("[data-btn-oficina-preencher]").click();
+  await pagina.waitForURL("**/oficina/ordens/**", { timeout: 8000 }).catch(() => {});
+  const criar2 = postsOrdens.filter((p) => p.action === "criar")[1];
+  ok("Lista: POST com oficina=preencher", Boolean(criar2) && criar2.oficina === "preencher");
+  ok("Lista: segunda criação leva a máquina CV-310", Boolean(criar2) && criar2.n_maquina === "CV-310" && criar2.equipment_id === 9);
+  ok("Lista: segue para a ficha da OS na oficina", pagina.url().includes("/oficina/ordens/99"), pagina.url());
+  await pagina.goto(`${BASE}/monitoria/ordens`, { waitUntil: "networkidle" });
   await pagina.waitForTimeout(400);
-  ok("Lista: POST criar enviado", postsOrdens.length === 1 && postsOrdens[0].action === "criar");
-  ok("Lista: POST criar leva a máquina e o diagnóstico", postsOrdens[0].n_maquina === "EQ-900" && postsOrdens[0].tempo_diag_horas === "3");
 
   // transição recebida -> aguarda_obra com o botão exacto
   await pagina.locator("tr:has-text('ES-100')").locator("button:has-text('MCSQ entregue à CdM')").click();
@@ -258,6 +325,7 @@ let postsMcsq = [];
   ok("Lista: modal de detalhe abre", (await pagina.locator("[data-modal-detalhe]").count()) === 1);
   ok("Lista: detalhe traz o histórico", (await pagina.locator("[data-modal-detalhe]").innerText()).includes("Filomeno"));
   ok("Lista: detalhe mostra o estado do MCSQ", (await pagina.locator("[data-modal-detalhe]").innerText()).includes("MCSQ em rascunho"));
+  ok("Lista: detalhe mostra a OS na oficina", (await pagina.locator("[data-modal-detalhe]").innerText()).includes("OS #88"));
   await pagina.locator("[aria-label='Fechar']").click();
   await pagina.waitForTimeout(300);
 
@@ -266,6 +334,7 @@ let postsMcsq = [];
   await pagina.waitForTimeout(400);
   ok("MCSQ: cabecalho da ordem ES-100", (await pagina.locator("h1:has-text('MCSQ - ES-100')").count()) > 0);
   ok("MCSQ: cabeçalho com o equipamento", (await pagina.locator("[data-mcsq-cabecalho]").innerText()).includes("Espalhador anual"));
+  ok("MCSQ: cabeçalho mostra a OS na oficina", (await pagina.locator("[data-mcsq-cabecalho]").innerText()).includes("OS #88"));
   ok("MCSQ: estado da obra à vista", (await pagina.locator("[data-mcsq-estado]").innerText()).includes("Connosco, sem nº de obra"));
   ok("MCSQ: 2 linhas de descrição escritas", (await pagina.locator("[data-linha-desc]").count()) === 2);
   ok("MCSQ: linha com a rubrica", (await pagina.locator("[data-linha-desc='2']").innerText()).includes("Filomeno"));
@@ -312,7 +381,11 @@ let postsMcsq = [];
   // 3e. editar cabeçalho pelo formulário partilhado
   await pagina.locator("button:has-text('Editar cabeçalho')").click();
   await pagina.waitForTimeout(300);
-  ok("MCSQ: modal de cabeçalho abre com a máquina", (await pagina.locator("[data-modal-ordem]").count()) === 1 && (await pagina.getByLabel("Nº da máquina *").inputValue()) === "ES-100");
+  ok(
+    "MCSQ: modal de cabeçalho abre com a máquina escolhida",
+    (await pagina.locator("[data-modal-ordem]").count()) === 1 &&
+      (await pagina.locator("button#m-equip").innerText()).includes("ES-100")
+  );
   await pagina.locator("[data-modal-ordem] button:has-text('Cancelar')").click();
   await pagina.waitForTimeout(200);
 

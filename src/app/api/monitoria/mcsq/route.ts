@@ -21,8 +21,9 @@
  */
 
 import { NextResponse, NextRequest } from "next/server";
-import { del, insert, queryTudo, update } from "@/lib/supabase";
+import { del, insert, query, queryTudo, update } from "@/lib/supabase";
 import { autorizadoEmAlguma, autorizadoMonitoria, eErro, erroBase } from "@/lib/guarda-api";
+import type { Equipamento } from "@/lib/oficina";
 import {
   MAX_DESC_MCSQ,
   MAX_MATERIAIS_MCSQ,
@@ -82,12 +83,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: false, erro: "Ordem não encontrada." }, { status: 404 });
     }
 
-    const [mcsqLista, historico] = await Promise.all([
+    const [mcsqLista, historico, equipamentos] = await Promise.all([
       queryTudo<Mcsq>("monitoria_mcsq", `select=*&ordem_id=eq.${ordemId}`),
       queryTudo<TransicaoEstado>(
         "monitoria_ordem_estados",
         `select=*&ordem_id=eq.${ordemId}&order=criado_em.asc`
-      )
+      ),
+      query<Equipamento>("equipment", "select=*&active=eq.true&order=code.asc")
     ]);
     const mcsq = mcsqLista[0] || null;
 
@@ -160,6 +162,7 @@ export async function GET(req: NextRequest) {
       materiais,
       avarias,
       historico,
+      equipamentos,
       sugestoes: {
         materiaisDescricao: descUnicas.slice(0, 60),
         materiaisCodigo: codigosUnicos.slice(0, 60),

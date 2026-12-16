@@ -22,6 +22,7 @@ import { Cabeca, Etiqueta, enviar, pedir } from "@/components/oficina/ui-bits";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { dataHojeISO } from "@/lib/rh";
+import type { Equipamento } from "@/lib/oficina";
 import {
   COR_DIAS,
   ESTADOS,
@@ -59,6 +60,7 @@ type DadosMcsq = {
   avarias: AvariaMcsq[];
   historico: TransicaoEstado[];
   sugestoes: SugestoesMcsq;
+  equipamentos?: Equipamento[];
 };
 
 type ModalPessoal = { linha: PessoalMcsq; nome: string; caracha: string; empresa: string };
@@ -94,6 +96,7 @@ const LABEL_MCSQ: Record<NonNullable<Mcsq>["estado"], string> = {
 export function McsqClient({ ordemId, podeMexer }: { ordemId: number; podeMexer: boolean }) {
   const [dados, setDados] = useState<DadosMcsq | null>(null);
   const [falha, setFalha] = useState("");
+  const [equip, setEquip] = useState<Equipamento[]>([]);
 
   /* Editor inline das linhas de descrição (adicionar ou editar). */
   const [textoDesc, setTextoDesc] = useState("");
@@ -121,6 +124,7 @@ export function McsqClient({ ordemId, podeMexer }: { ordemId: number; podeMexer:
       .then((d) => {
         if (!vivo) return;
         setDados(d);
+        setEquip(d.equipamentos || []);
         setFalha("");
       })
       .catch((e) => {
@@ -135,6 +139,7 @@ export function McsqClient({ ordemId, podeMexer }: { ordemId: number; podeMexer:
     try {
       const d = await pedir<DadosMcsq>(`/api/monitoria/mcsq?ordem_id=${ordemId}`);
       setDados(d);
+      setEquip(d.equipamentos || []);
       setFalha("");
     } catch (e) {
       setFalha((e as Error).message);
@@ -366,7 +371,7 @@ export function McsqClient({ ordemId, podeMexer }: { ordemId: number; podeMexer:
         {mexer && ordem && (
           <button
             type="button"
-            onClick={() => setModalCab(formDe(ordem))}
+            onClick={() => setModalCab(formDe(ordem, equip))}
             className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted"
           >
             Editar cabeçalho
@@ -437,6 +442,21 @@ export function McsqClient({ ordemId, podeMexer }: { ordemId: number; podeMexer:
               <div>
                 <dt className="text-xs text-muted-foreground">Nº de obra da CdM</dt>
                 <dd className="font-semibold">{ordem.n_obra_cdm || "-"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">OS lá na oficina</dt>
+                <dd>
+                  {ordem.os_oficina_id ? (
+                    <a
+                      href={`/oficina/ordens/${ordem.os_oficina_id}`}
+                      className="font-semibold text-primario underline"
+                    >
+                      OS #{ordem.os_oficina_id}
+                    </a>
+                  ) : (
+                    "-"
+                  )}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Tempo estimado de diagnóstico</dt>
@@ -985,6 +1005,7 @@ export function McsqClient({ ordemId, podeMexer }: { ordemId: number; podeMexer:
         setModal={setModalCab}
         fechar={() => setModalCab(null)}
         ordens={null}
+        equipamentos={equip}
         gravado={carregar}
       />
 

@@ -17,6 +17,7 @@ import { Cabeca, Etiqueta, enviar, pedir } from "@/components/oficina/ui-bits";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { semAcentos } from "@/lib/uso-comum";
+import type { Equipamento } from "@/lib/oficina";
 import { OrdemFormModal, CAMPO_CLASSE, CAMPO_AREA_CLASSE, formDe, formVazio, type FormOrdem } from "./ordem-form";
 import {
   COR_DIAS,
@@ -58,6 +59,7 @@ const LABEL_MCSQ: Record<EstadoMcsq, string> = {
 
 export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; podeApagar: boolean }) {
   const [ordens, setOrdens] = useState<Ordem[] | null>(null);
+  const [equip, setEquip] = useState<Equipamento[]>([]);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<EstadoOrdem | "abertas" | "todas">("abertas");
   const [modalForm, setModalForm] = useState<FormOrdem | null>(null);
@@ -71,10 +73,11 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
   /* Carregamento da lista (regra react-hooks: setState só no then). */
   useEffect(() => {
     let vivo = true;
-    pedir<{ ok: boolean; ordens: Ordem[] }>("/api/monitoria/ordens")
+    pedir<{ ok: boolean; ordens: Ordem[]; equipamentos?: Equipamento[] }>("/api/monitoria/ordens")
       .then((d) => {
         if (!vivo) return;
         setOrdens(d.ordens || []);
+        setEquip(d.equipamentos || []);
         setFalha("");
       })
       .catch((e) => {
@@ -88,8 +91,11 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
   /* Recarregar depois de gravar/transitar (evento: setState à vontade). */
   async function carregar() {
     try {
-      const d = await pedir<{ ok: boolean; ordens: Ordem[] }>("/api/monitoria/ordens");
+      const d = await pedir<{ ok: boolean; ordens: Ordem[]; equipamentos?: Equipamento[] }>(
+        "/api/monitoria/ordens"
+      );
       setOrdens(d.ordens || []);
+      setEquip(d.equipamentos || []);
       setFalha("");
     } catch (e) {
       setFalha((e as Error).message);
@@ -357,10 +363,19 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
                                 {labelTransicao(o.estado, para)}
                               </button>
                             ))}
+                          {o.os_oficina_id && (
+                            <a
+                              href={`/oficina/ordens/${o.os_oficina_id}`}
+                              className="rounded-md border border-input bg-muted/60 px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted"
+                              title="A OS desta ordem lá na oficina"
+                            >
+                              OS #{o.os_oficina_id}
+                            </a>
+                          )}
                           {podeMexer && o.estado !== "fechada" && (
                             <button
                               type="button"
-                              onClick={() => setModalForm(formDe(o))}
+                              onClick={() => setModalForm(formDe(o, equip))}
                               className="rounded-md border border-input px-2 py-1 text-xs font-medium hover:bg-muted"
                             >
                               Editar
@@ -401,6 +416,7 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
         setModal={setModalForm}
         fechar={() => setModalForm(null)}
         ordens={ordens}
+        equipamentos={equip}
         gravado={carregar}
       />
 
@@ -507,6 +523,21 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
               <div>
                 <dt className="text-xs text-muted-foreground">Nº de obra da CdM</dt>
                 <dd>{detalhe.ordem.n_obra_cdm || "-"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">OS lá na oficina</dt>
+                <dd>
+                  {detalhe.ordem.os_oficina_id ? (
+                    <a
+                      href={`/oficina/ordens/${detalhe.ordem.os_oficina_id}`}
+                      className="text-primario underline"
+                    >
+                      OS #{detalhe.ordem.os_oficina_id}
+                    </a>
+                  ) : (
+                    "-"
+                  )}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Diagnóstico estimado</dt>

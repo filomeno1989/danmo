@@ -46,6 +46,8 @@ export type Ordem = {
   criado_por?: string | null;
   criado_em?: string;
   atualizado_em?: string;
+  /** A OS que nasceu na oficina quando o MCSQ foi preenchido. */
+  os_oficina_id?: number | null;
 };
 
 /** 1 linha do histórico: uma transição de estado, imutável. */

@@ -1,13 +1,20 @@
 /**
  * /api/monitoria/ordens - As ordens de serviço da CdM (Monitoria).
  *
- * GET: todas as ordens com as contagens por estado; com ?id= devolve
- *      a ordem com o histórico completo e o estado do MCSQ.
+ * GET: todas as ordens com as contagens por estado e a lista de
+ *      máquinas da frota (o mesmo filtro da oficina, para o
+ *      preenchimento puxar a máquina em vez de escrever à mão);
+ *      com ?id= devolve a ordem com o histórico completo e o MCSQ.
  *
  * POST: acções de escrita, sempre com permissão verificada no servidor:
  * - "criar": nova ordem (o cabeçalho do MCSQ) + a linha inicial do
- *   histórico + o MCSQ em rascunho; se o nº de obra já veio à
- *   entrada, a ordem nasce logo em com_obra (com as 2 linhas);
+ *   histórico + o MCSQ em rascunho; aceita também o PREENCHIMENTO
+ *   COMPLETO (linhas da descrição, pessoal, materiais e avarias, com
+ *   a rúbrica do criador) e a SEGUNDA ABERTURA: com oficina=
+ *   "preencher" ou "aberta" cria a OS la na oficina (ordens_servico,
+ *   estado "Aberta (DTEC)" com os logs do costume) e liga-a à ordem
+ *   pela coluna os_oficina_id; se o nº de obra já existe na oficina,
+ *   a OS nasce sem nº e o aviso vem na resposta;
  * - "editar": grava os campos do cabeçalho (ordem fechada não mexe);
  * - "transitar": muda o estado - valida o caminho na lib, exige o nº
  *   de obra a entrar em com_obra, sela a data de fecho a sair para
@@ -17,22 +24,33 @@
  */
 
 import { NextResponse, NextRequest } from "next/server";
-import { del, insert, queryTudo, update } from "@/lib/supabase";
+import { del, insert, query, queryTudo, update } from "@/lib/supabase";
 import { autorizadoEmAlguma, autorizadoMonitoria, eErro, erroBase } from "@/lib/guarda-api";
 import { dataHojeISO } from "@/lib/rh";
+import type { Equipamento, OrdemServico } from "@/lib/oficina";
 import {
   ESTADOS,
+  MAX_DESC_MCSQ,
+  MAX_MATERIAIS_MCSQ,
+  MAX_PESSOAL_MCSQ,
   contarPorEstado,
   ladoDaTransicao,
   maquinaDuplicada,
   normalizaMaquina,
   num,
+  problemaAvariaLinha,
+  problemaMaterialLinha,
   problemaOrdem,
+  problemaPessoalLinha,
   problemaTransicao,
   podeTransitar,
+  type AvariaMcsq,
+  type DescricaoMcsq,
   type EstadoOrdem,
+  type MaterialMcsq,
   type Mcsq,
   type Ordem,
+  type PessoalMcsq,
   type TransicaoEstado
 } from "@/lib/monitoria";
 
@@ -56,22 +74,40 @@ export async function GET(req: NextRequest) {
       if (!ordem) {
         return NextResponse.json({ ok: false, erro: "Ordem não encontrada." }, { status: 404 });
       }
-      const [historico, mcsq] = await Promise.all([
+      const [historico, mcsq, equipamentos] = await Promise.all([
         queryTudo<TransicaoEstado>(
           "monitoria_ordem_estados",
           `select=*&ordem_id=eq.${idQ}&order=criado_em.asc`
         ),
-        queryTudo<Mcsq>("monitoria_mcsq", `select=*&ordem_id=eq.${idQ}`)
+        queryTudo<Mcsq>("monitoria_mcsq", `select=*&ordem_id=eq.${idQ}`),
+        query<Equipamento>("equipment", "select=*&active=eq.true&order=code.asc")
       ]);
-      return NextResponse.json({ ok: true, ordem, historico, mcsq: mcsq[0] || null });
+      return NextResponse.json({ ok: true, ordem, historico, mcsq: mcsq[0] || null, equipamentos });
     }
 
-    const ordens = await queryTudo<Ordem>("monitoria_ordens", "select=*&order=estado_desde.desc");
-    return NextResponse.json({ ok: true, ordens, contagens: contarPorEstado(ordens) });
+    const [ordens, equipamentos] = await Promise.all([
+      queryTudo<Ordem>("monitoria_ordens", "select=*&order=estado_desde.desc"),
+      query<Equipamento>("equipment", "select=*&active=eq.true&order=code.asc")
+    ]);
+    return NextResponse.json({ ok: true, ordens, contagens: contarPorEstado(ordens), equipamentos });
   } catch (e) {
     return erroBase(e, "monitoria ordens GET");
   }
 }
+
+type LinhaPessoalCorpo = { nome?: string; caracha?: string; empresa?: string };
+type LinhaMaterialCorpo = {
+  data?: string;
+  codigo?: string;
+  descricao?: string;
+  quantidade?: number | string;
+};
+type LinhaAvariaCorpo = {
+  motivo?: string;
+  causa?: string;
+  solucao?: string;
+  consequencia?: string;
+};
 
 type Corpo = {
   action?: string;
@@ -88,6 +124,15 @@ type Corpo = {
   tempo_diag_horas?: number | string | null;
   tempo_reparo_horas?: number | string | null;
   observacoes?: string | null;
+  /* o preenchimento completo do MCSQ + a OS na oficina */
+  equipment_id?: number;
+  oficina?: string;
+  os_sector?: string;
+  os_status_fisico?: string;
+  descricoes?: string[];
+  pessoal?: LinhaPessoalCorpo[];
+  materiais?: LinhaMaterialCorpo[];
+  avarias?: LinhaAvariaCorpo[];
 };
 
 export async function POST(req: NextRequest) {
@@ -185,7 +230,198 @@ export async function POST(req: NextRequest) {
       await insert("monitoria_ordem_estados", linhas);
       await insert<Mcsq>("monitoria_mcsq", { ordem_id: ordem.id, estado: "rascunho" });
 
-      return NextResponse.json({ ok: true, ordem });
+      /* O preenchimento completo: as linhas do MCSQ que vieram do
+         formulário grande, cada uma já com a rúbrica do criador. */
+      const avisos: string[] = [];
+      const descs = (Array.isArray(corpo.descricoes) ? corpo.descricoes : [])
+        .map((d) => String(d || "").trim())
+        .filter(Boolean)
+        .slice(0, MAX_DESC_MCSQ);
+      const mcsqLista = await queryTudo<Mcsq>(
+        "monitoria_mcsq",
+        `select=*&ordem_id=eq.${ordem.id}&limit=1`
+      );
+      const mcsqId = mcsqLista[0]?.id;
+      if (mcsqId) {
+        for (let i = 0; i < descs.length; i++) {
+          await insert<DescricaoMcsq>("monitoria_mcsq_descricoes", {
+            mcsq_id: mcsqId,
+            linha: i + 1,
+            descricao: descs[i].slice(0, 500),
+            rubrica: autor
+          });
+        }
+
+        const pessoal = (Array.isArray(corpo.pessoal) ? corpo.pessoal : []).slice(0, MAX_PESSOAL_MCSQ);
+        for (let i = 0; i < pessoal.length; i++) {
+          const p = pessoal[i] || {};
+          const problemasPessoal = problemaPessoalLinha({ nome: p.nome });
+          if (problemasPessoal.length) {
+            return NextResponse.json(
+              {
+                ok: false,
+                erro: `Linha ${i + 1} do diário de pessoal: ${problemasPessoal.join(" ")}`
+              },
+              { status: 400 }
+            );
+          }
+          await insert<PessoalMcsq>("monitoria_mcsq_pessoal", {
+            mcsq_id: mcsqId,
+            linha: i + 1,
+            nome: String(p.nome).trim().slice(0, 120),
+            caracha: texto(p.caracha, 60),
+            empresa: texto(p.empresa, 120) || "Danmo"
+          });
+        }
+
+        const materiais = (Array.isArray(corpo.materiais) ? corpo.materiais : []).slice(0, MAX_MATERIAIS_MCSQ);
+        for (let i = 0; i < materiais.length; i++) {
+          const m = materiais[i] || {};
+          const problemasMaterial = problemaMaterialLinha({
+            descricao: m.descricao,
+            data: m.data,
+            quantidade: m.quantidade
+          });
+          if (problemasMaterial.length) {
+            return NextResponse.json(
+              {
+                ok: false,
+                erro: `Linha ${i + 1} do diário de materiais: ${problemasMaterial.join(" ")}`
+              },
+              { status: 400 }
+            );
+          }
+          await insert<MaterialMcsq>("monitoria_mcsq_materiais", {
+            mcsq_id: mcsqId,
+            linha: i + 1,
+            data: texto(m.data, 10),
+            codigo: texto(m.codigo, 60),
+            descricao: String(m.descricao).trim().slice(0, 300),
+            quantidade: m.quantidade === "" || m.quantidade == null ? null : num(m.quantidade),
+            rubrica: autor
+          });
+        }
+
+        const avarias = (Array.isArray(corpo.avarias) ? corpo.avarias : [])
+          .filter((a) => String(a?.motivo || "").trim())
+          .slice(0, 12);
+        for (const a of avarias) {
+          const problemasAvaria = problemaAvariaLinha({ motivo: a.motivo });
+          if (problemasAvaria.length) {
+            return NextResponse.json(
+              { ok: false, erro: `Na tabela das avarias: ${problemasAvaria.join(" ")}` },
+              { status: 400 }
+            );
+          }
+          await insert<AvariaMcsq>("monitoria_mcsq_avarias", {
+            mcsq_id: mcsqId,
+            linha: 0,
+            motivo: String(a.motivo).trim().slice(0, 500),
+            causa: texto(a.causa, 500),
+            solucao: texto(a.solucao, 500),
+            consequencia: texto(a.consequencia, 500)
+          });
+        }
+      }
+
+      /* A segunda abertura: a OS la na oficina, se o preenchimento
+         pediu. "preencher" = o navegador segue para a ficha; "aberta"
+         = fica aberta e o trabalho continua aqui. */
+      let osId: number | null = null;
+      const modoOficina = String(corpo.oficina || "");
+      if (modoOficina === "preencher" || modoOficina === "aberta") {
+        const osSector = String(corpo.os_sector || "");
+        const osFisico = String(corpo.os_status_fisico || "");
+        const equipmentId = Number(corpo.equipment_id);
+        if (!equipmentId) {
+          return NextResponse.json(
+            { ok: false, erro: "Escolhe a máquina da lista para abrir a OS na oficina." },
+            { status: 400 }
+          );
+        }
+        if (!osSector) {
+          return NextResponse.json(
+            { ok: false, erro: "Escolhe o sector da OS na oficina." },
+            { status: 400 }
+          );
+        }
+        if (!osFisico) {
+          return NextResponse.json(
+            { ok: false, erro: "Escolhe o estado físico da máquina na oficina." },
+            { status: 400 }
+          );
+        }
+        const descricaoOS = texto(corpo.descricao) || descs[0] || "";
+        if (!descricaoOS) {
+          return NextResponse.json(
+            {
+              ok: false,
+              erro: "Escreve a descrição da ordem (resumo ou 1ª linha): é ela que abre a OS na oficina."
+            },
+            { status: 400 }
+          );
+        }
+        try {
+          /* Nº de obra único na oficina; se já existir, a OS nasce sem
+             nº e o aviso vem na resposta (o MCSQ nunca se perde). */
+          let numeroOS: string | null = nObra;
+          if (numeroOS) {
+            const existe = await query<{ id: number }>(
+              "ordens_servico",
+              `select=id&numero_obra=eq.${encodeURIComponent(numeroOS)}&limit=1`
+            );
+            if (existe.length) {
+              avisos.push(
+                `O nº de obra ${numeroOS} já existe na oficina: a OS nasceu sem nº (confirma junto da CdM).`
+              );
+              numeroOS = null;
+            }
+          }
+          const novasOS = await insert<OrdemServico>("ordens_servico", {
+            numero_obra: numeroOS,
+            equipment_id: equipmentId,
+            sector: osSector,
+            hora_equipamento: null,
+            unidade_medida: "h",
+            descricao_avaria: descricaoOS,
+            tipo_intervencao: null,
+            data_abertura: dataAbertura,
+            status_fisico: osFisico,
+            status_atual: "Aberta (DTEC)",
+            aberto_por: [autor],
+            observacoes: texto(`Aberta pelo MCSQ do Monitoria CdM (ordem #${ordem.id})`)
+          });
+          const os = novasOS[0];
+          if (os) {
+            osId = os.id;
+            await insert("os_status_log", {
+              os_id: os.id,
+              status_anterior: null,
+              status_novo: "Aberta (DTEC)",
+              responsavel: autor,
+              observacao: "Obra criada pelo MCSQ do Monitoria CdM"
+            });
+            await insert("os_status_fisico_log", {
+              os_id: os.id,
+              status_fisico: osFisico
+            });
+            await update<Ordem>("monitoria_ordens", `id=eq.${ordem.id}`, {
+              os_oficina_id: os.id
+            });
+          }
+        } catch (e) {
+          avisos.push(
+            `A ordem ficou gravada, mas a OS na oficina não abriu: ${(e as Error).message}. Podes abri-la à mão na oficina.`
+          );
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        ordem,
+        os_id: osId,
+        aviso: avisos.join(" ") || null
+      });
     }
 
     const id = Number(corpo.id);

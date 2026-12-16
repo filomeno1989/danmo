@@ -348,3 +348,108 @@ export const ETAPAS_MCSQ: { id: string; label: string; lado: Lado }[] = [
   { id: "mcsq_cdm_superintendente", label: "Superintendente da Mant. CdM", lado: "cdm" },
   { id: "mcsq_cdm_chefe", label: "Chefe da Mant. CdM", lado: "cdm" }
 ];
+
+/* ==================================================================
+ * O MCSQ de receção, fiel ao papel da Cornelder (modelo
+ * "Service Annual Spreader"): cabeçalho na ordem, descrição em
+ * LINHAS numeradas com Rúbrica (1-5), Diário de Pessoal (1-5),
+ * Diário de Materiais (Data, Cod., Descrição, Qty, Rúbrica - 1-8)
+ * e a Tabela das Avarias (Motivo, Causa, Solução, Consequência).
+ * Tudo se escreve à mão; o sistema só APRENDE (sugestões) e puxa
+ * a RÚBRICA do utilizador com sessão - a única excepção combinada.
+ * ================================================================== */
+
+/** O papel tem 5 linhas de descrição, 5 de pessoal e 8 de materiais. */
+export const MAX_DESC_MCSQ = 5;
+export const MAX_PESSOAL_MCSQ = 5;
+export const MAX_MATERIAIS_MCSQ = 8;
+
+/** 1 linha da descrição da ordem (Sequência + Descrição + Rúbrica). */
+export type DescricaoMcsq = {
+  id: number;
+  mcsq_id: number;
+  linha: number;
+  descricao: string;
+  rubrica?: string | null;
+  criado_em?: string;
+};
+
+/** 1 linha do Diário de Pessoal (Nome, Caracha, Empresa). */
+export type PessoalMcsq = {
+  id: number;
+  mcsq_id: number;
+  linha: number;
+  nome: string;
+  caracha?: string | null;
+  empresa?: string | null;
+  criado_em?: string;
+};
+
+/** 1 linha do Diário de Materiais (Data, Cod., Descrição, Qty, Rúbrica). */
+export type MaterialMcsq = {
+  id: number;
+  mcsq_id: number;
+  linha: number;
+  data?: string | null;
+  codigo?: string | null;
+  descricao: string;
+  quantidade?: number | string | null;
+  rubrica?: string | null;
+  criado_em?: string;
+};
+
+/** 1 avaria da Tabela de MCSQ das Avarias. */
+export type AvariaMcsq = {
+  id: number;
+  mcsq_id: number;
+  motivo: string;
+  causa?: string | null;
+  solucao?: string | null;
+  consequencia?: string | null;
+  linha: number;
+  criado_em?: string;
+};
+
+/** O que o sistema já APRENDEU das ordens anteriores (sugestões). */
+export type SugestoesMcsq = {
+  materiaisDescricao: string[];
+  materiaisCodigo: string[];
+  pessoal: { nome: string; caracha: string; empresa: string }[];
+};
+
+/** Data em formato AAAA-MM-DD (as datas do papel vêm assim). */
+export function dataISOValida(s: string | null | undefined): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
+}
+
+/** A linha de descrição não pode ficar vazia (o papel é isto). */
+export function problemaDescricaoLinha(l: { descricao?: string | null }): string[] {
+  return String(l.descricao || "").trim() ? [] : ["Escreve o texto da linha da descrição."];
+}
+
+/** No pessoal, só o nome é obrigatório (Caracha e Empresa podem faltar). */
+export function problemaPessoalLinha(l: { nome?: string | null }): string[] {
+  return String(l.nome || "").trim() ? [] : ["Indica o nome do colaborador."];
+}
+
+/** No material, a descrição é obrigatória; a data, se vier, tem de ser válida. */
+export function problemaMaterialLinha(l: {
+  descricao?: string | null;
+  data?: string | null;
+  quantidade?: number | string | null;
+}): string[] {
+  const problemas: string[] = [];
+  if (!String(l.descricao || "").trim()) problemas.push("Indica a descrição do material.");
+  if (l.data != null && l.data !== "" && !dataISOValida(String(l.data))) {
+    problemas.push("A data do material é inválida.");
+  }
+  if (l.quantidade != null && l.quantidade !== "" && num(l.quantidade) === null) {
+    problemas.push("A quantidade do material é inválida.");
+  }
+  return problemas;
+}
+
+/** Na avaria, o motivo é o que não falta (causa/solução ficam à mão). */
+export function problemaAvariaLinha(l: { motivo?: string | null }): string[] {
+  return String(l.motivo || "").trim() ? [] : ["Indica o motivo da avaria."];
+}

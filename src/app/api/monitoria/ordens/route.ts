@@ -27,7 +27,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { del, insert, query, queryTudo, update } from "@/lib/supabase";
 import { autorizadoEmAlguma, autorizadoMonitoria, eErro, erroBase } from "@/lib/guarda-api";
 import { dataHojeISO } from "@/lib/rh";
-import type { Equipamento, OrdemServico } from "@/lib/oficina";
+import type { ColaboradorLinha, Equipamento, OrdemServico } from "@/lib/oficina";
 import {
   ESTADOS,
   MAX_DESC_MCSQ,
@@ -85,11 +85,40 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, ordem, historico, mcsq: mcsq[0] || null, equipamentos });
     }
 
-    const [ordens, equipamentos] = await Promise.all([
+    const [ordens, equipamentos, colaboradores, pessoaRows] = await Promise.all([
       queryTudo<Ordem>("monitoria_ordens", "select=*&order=estado_desde.desc"),
-      query<Equipamento>("equipment", "select=*&active=eq.true&order=code.asc")
+      query<Equipamento>("equipment", "select=*&active=eq.true&order=code.asc"),
+      query<ColaboradorLinha>(
+        "collaborators",
+        "select=id,name,code,setor&active=eq.true&order=name.asc"
+      ),
+      queryTudo<Pick<PessoalMcsq, "nome" | "caracha" | "empresa">>(
+        "monitoria_mcsq_pessoal",
+        "select=nome,caracha,empresa&order=id.desc"
+      )
     ]);
-    return NextResponse.json({ ok: true, ordens, contagens: contarPorEstado(ordens), equipamentos });
+    /* O que o sistema já aprendeu nos MCSQ anteriores (o mesmo cálculo
+       do MCSQ): nomes únicos com a caracha e a empresa mais recentes. */
+    const vistos = new Set<string>();
+    const pessoalConhecido: { nome: string; caracha: string; empresa: string }[] = [];
+    for (const p of pessoaRows) {
+      const chave = normalizaMaquina(p.nome);
+      if (!chave || vistos.has(chave)) continue;
+      vistos.add(chave);
+      pessoalConhecido.push({
+        nome: String(p.nome || "").trim(),
+        caracha: String(p.caracha || "").trim(),
+        empresa: String(p.empresa || "").trim()
+      });
+    }
+    return NextResponse.json({
+      ok: true,
+      ordens,
+      contagens: contarPorEstado(ordens),
+      equipamentos,
+      colaboradores,
+      sugestoes: { pessoal: pessoalConhecido.slice(0, 60) }
+    });
   } catch (e) {
     return erroBase(e, "monitoria ordens GET");
   }
@@ -231,12 +260,15 @@ export async function POST(req: NextRequest) {
       await insert<Mcsq>("monitoria_mcsq", { ordem_id: ordem.id, estado: "rascunho" });
 
       /* O preenchimento completo: as linhas do MCSQ que vieram do
-         formulário grande, cada uma já com a rúbrica do criador. */
+         formulário grande, cada uma já com a rúbrica do criador. A
+         descrição da ordem É a 1ª linha do papel (é a mesma coisa):
+         se só veio o resumo, ele nasce como linha 1. */
       const avisos: string[] = [];
       const descs = (Array.isArray(corpo.descricoes) ? corpo.descricoes : [])
         .map((d) => String(d || "").trim())
         .filter(Boolean)
         .slice(0, MAX_DESC_MCSQ);
+      if (!descs.length && texto(corpo.descricao)) descs.push(String(texto(corpo.descricao)));
       const mcsqLista = await queryTudo<Mcsq>(
         "monitoria_mcsq",
         `select=*&ordem_id=eq.${ordem.id}&limit=1`

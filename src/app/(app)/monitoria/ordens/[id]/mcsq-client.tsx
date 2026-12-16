@@ -1006,6 +1006,7 @@ export function McsqClient({ ordemId, podeMexer }: { ordemId: number; podeMexer:
         fechar={() => setModalCab(null)}
         ordens={null}
         equipamentos={equip}
+        sugestoesPessoal={dados?.sugestoes.pessoal || []}
         gravado={carregar}
       />
 

@@ -154,6 +154,12 @@ const SUGESTOES = {
   pessoal: [{ nome: "Jones Gordo", caracha: "DM-042", empresa: "Danmo" }]
 };
 
+/* Os colaboradores da base (o mesmo do "Aberto por" da oficina). */
+const COLABORADORES = [
+  { id: 31, name: "Manuel Sitoe", code: "CB-77", setor: "Oficina", active: true },
+  { id: 32, name: "Rosa Macuácua", code: "CB-88", setor: "Oficina", active: true }
+];
+
 let postsOrdens = [];
 let postsMcsq = [];
 
@@ -180,7 +186,15 @@ let postsMcsq = [];
           }
         });
       }
-      return rota.fulfill({ json: { ok: true, ordens: ORDENS, equipamentos: EQUIPAMENTOS } });
+      return rota.fulfill({
+        json: {
+          ok: true,
+          ordens: ORDENS,
+          equipamentos: EQUIPAMENTOS,
+          colaboradores: COLABORADORES,
+          sugestoes: SUGESTOES
+        }
+      });
     }
     const corpo = rota.request().postDataJSON();
     postsOrdens.push(corpo);
@@ -253,7 +267,8 @@ let postsMcsq = [];
   await pagina.locator("[data-btn-nova-ordem]").click();
   await pagina.waitForTimeout(300);
   ok("Lista: modal do novo MCSQ abre", (await pagina.locator("[data-modal-ordem]").count()) === 1);
-  ok("Lista: as 4 secções do MCSQ no formulário", (await pagina.locator("[data-novo-descricoes]").count()) === 1 && (await pagina.locator("[data-novo-pessoal]").count()) === 1 && (await pagina.locator("[data-novo-materiais]").count()) === 1 && (await pagina.locator("[data-novo-avarias]").count()) === 1);
+  ok("Lista: as 3 secções do MCSQ no formulário", (await pagina.locator("[data-novo-pessoal]").count()) === 1 && (await pagina.locator("[data-novo-materiais]").count()) === 1 && (await pagina.locator("[data-novo-avarias]").count()) === 1);
+  ok("Lista: já não há linhas do papel (a descrição é uma só)", (await pagina.locator("[data-novo-descricoes]").count()) === 0);
   ok("Lista: a secção das duas aberturas está lá", (await pagina.locator("[data-novo-oficina]").count()) === 1);
   // a máquina puxa-se com o MESMO filtro da oficina (TL-450: livre no mock,
   // porque a ES-100 já tem ordem aberta e o guard duplicado a bloqueia)
@@ -264,15 +279,22 @@ let postsMcsq = [];
   await pagina.locator("li button[role='option']:has-text('TL-450')").first().click();
   await pagina.waitForTimeout(200);
   ok("Lista: máquina puxada da frota, como na oficina", (await pagina.locator("[data-maquina-escolhida]").innerText()).includes("TL-450"));
-  await pagina.getByLabel("Tempo estimado de diagnóstico (horas) *").fill("3");
-  await pagina.getByLabel("Descrição da ordem de serviço (resumo)").fill("Fuga hidráulica no cilindro de levante");
+  // o tempo aceita HORAS E MINUTOS (a base recebe 1.5 = 1h30)
+  await pagina.getByLabel("Horas de diagnóstico").fill("1");
+  await pagina.getByLabel("Minutos de diagnóstico").fill("30");
+  await pagina.getByLabel("Descrição da ordem de serviço *").fill("Fuga hidráulica no cilindro de levante");
   await pagina.getByLabel("Sector da OS *").selectOption("Mecânica");
   await pagina.getByLabel("Estado físico da máquina *").selectOption("Avariada");
-  await pagina.locator("button:has-text('+ Adicionar linha da descrição')").click();
-  await pagina.getByLabel("Linha 1 da descrição").fill("A máquina entrou com fuga hidráulica");
+  // pessoal: um nome aprendido nos MCSQ anteriores (caracha automática)
   await pagina.locator("button:has-text('+ Adicionar colaborador')").click();
   await pagina.getByLabel("Nome do colaborador 1").fill("Jones Gordo");
-  await pagina.getByLabel("Caracha 1").fill("DM-042");
+  await pagina.waitForTimeout(200);
+  ok("Lista: nome aprendido preenche a caracha sozinho", (await pagina.getByLabel("Caracha 1").inputValue()) === "DM-042");
+  // e um colaborador da base (o código da base é a caracha)
+  await pagina.locator("button:has-text('+ Adicionar colaborador')").click();
+  await pagina.getByLabel("Nome do colaborador 2").fill("Manuel Sitoe");
+  await pagina.waitForTimeout(200);
+  ok("Lista: colaborador da base preenche a caracha sozinho", (await pagina.getByLabel("Caracha 2").inputValue()) === "CB-77");
   await pagina.locator("button:has-text('+ Adicionar material')").click();
   await pagina.getByLabel("Código do material 1").fill("VED-114");
   await pagina.getByLabel("Descrição do material 1").fill("Vedante do cilindro de levante");
@@ -283,8 +305,9 @@ let postsMcsq = [];
   await pagina.waitForTimeout(500);
   const criar = postsOrdens.filter((p) => p.action === "criar")[0];
   ok("Lista: POST criar completo com oficina=aberta", Boolean(criar) && criar.oficina === "aberta");
-  ok("Lista: POST criar leva a máquina puxada e o diagnóstico", Boolean(criar) && criar.n_maquina === "TL-450" && criar.equipment_id === 10 && criar.tempo_diag_horas === "3");
-  ok("Lista: POST criar leva as linhas do MCSQ", (criar.descricoes || []).length === 1 && (criar.pessoal || []).length === 1 && (criar.materiais || []).length === 1 && (criar.avarias || []).length === 1);
+  ok("Lista: POST criar leva 1h30 como 1.5", Boolean(criar) && criar.n_maquina === "TL-450" && criar.equipment_id === 10 && criar.tempo_diag_horas === "1.5");
+  ok("Lista: POST criar leva o pessoal com as carachas automáticas", (criar.pessoal || []).length === 2 && criar.pessoal[0].caracha === "DM-042" && criar.pessoal[1].caracha === "CB-77");
+  ok("Lista: a descrição é a linha 1 (o servidor deriva)", criar.descricoes === undefined && (criar.descricao || "").includes("Fuga hidráulica") && (criar.materiais || []).length === 1 && (criar.avarias || []).length === 1);
   ok("Lista: POST criar leva o sector e o estado físico da OS", criar.os_sector === "Mecânica" && criar.os_status_fisico === "Avariada");
 
   // segunda abertura: gravar e IR preencher a OS la na oficina
@@ -297,8 +320,8 @@ let postsMcsq = [];
   await pagina.waitForTimeout(200);
   await pagina.locator("li button[role='option']:has-text('CV-310')").first().click();
   await pagina.waitForTimeout(200);
-  await pagina.getByLabel("Tempo estimado de diagnóstico (horas) *").fill("2");
-  await pagina.getByLabel("Descrição da ordem de serviço (resumo)").fill("Vazamento no circuito de travagem");
+  await pagina.getByLabel("Horas de diagnóstico").fill("2");
+  await pagina.getByLabel("Descrição da ordem de serviço *").fill("Vazamento no circuito de travagem");
   await pagina.getByLabel("Sector da OS *").selectOption("Mecânica");
   await pagina.getByLabel("Estado físico da máquina *").selectOption("Avariada");
   await pagina.locator("[data-btn-oficina-preencher]").click();

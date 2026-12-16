@@ -17,7 +17,7 @@ import { Cabeca, Etiqueta, enviar, pedir } from "@/components/oficina/ui-bits";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { semAcentos } from "@/lib/uso-comum";
-import type { Equipamento } from "@/lib/oficina";
+import type { ColaboradorLinha, Equipamento } from "@/lib/oficina";
 import { OrdemFormModal, CAMPO_CLASSE, CAMPO_AREA_CLASSE, formDe, formVazio, type FormOrdem } from "./ordem-form";
 import {
   COR_DIAS,
@@ -60,6 +60,10 @@ const LABEL_MCSQ: Record<EstadoMcsq, string> = {
 export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; podeApagar: boolean }) {
   const [ordens, setOrdens] = useState<Ordem[] | null>(null);
   const [equip, setEquip] = useState<Equipamento[]>([]);
+  const [colaboradores, setColaboradores] = useState<ColaboradorLinha[]>([]);
+  const [sugestoesPessoal, setSugestoesPessoal] = useState<
+    { nome: string; caracha: string; empresa: string }[]
+  >([]);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<EstadoOrdem | "abertas" | "todas">("abertas");
   const [modalForm, setModalForm] = useState<FormOrdem | null>(null);
@@ -73,11 +77,19 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
   /* Carregamento da lista (regra react-hooks: setState só no then). */
   useEffect(() => {
     let vivo = true;
-    pedir<{ ok: boolean; ordens: Ordem[]; equipamentos?: Equipamento[] }>("/api/monitoria/ordens")
+    pedir<{
+      ok: boolean;
+      ordens: Ordem[];
+      equipamentos?: Equipamento[];
+      colaboradores?: ColaboradorLinha[];
+      sugestoes?: { pessoal?: { nome: string; caracha: string; empresa: string }[] };
+    }>("/api/monitoria/ordens")
       .then((d) => {
         if (!vivo) return;
         setOrdens(d.ordens || []);
         setEquip(d.equipamentos || []);
+        setColaboradores(d.colaboradores || []);
+        setSugestoesPessoal(d.sugestoes?.pessoal || []);
         setFalha("");
       })
       .catch((e) => {
@@ -91,11 +103,17 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
   /* Recarregar depois de gravar/transitar (evento: setState à vontade). */
   async function carregar() {
     try {
-      const d = await pedir<{ ok: boolean; ordens: Ordem[]; equipamentos?: Equipamento[] }>(
-        "/api/monitoria/ordens"
-      );
+      const d = await pedir<{
+        ok: boolean;
+        ordens: Ordem[];
+        equipamentos?: Equipamento[];
+        colaboradores?: ColaboradorLinha[];
+        sugestoes?: { pessoal?: { nome: string; caracha: string; empresa: string }[] };
+      }>("/api/monitoria/ordens");
       setOrdens(d.ordens || []);
       setEquip(d.equipamentos || []);
+      setColaboradores(d.colaboradores || []);
+      setSugestoesPessoal(d.sugestoes?.pessoal || []);
       setFalha("");
     } catch (e) {
       setFalha((e as Error).message);
@@ -417,6 +435,8 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
         fechar={() => setModalForm(null)}
         ordens={ordens}
         equipamentos={equip}
+        colaboradores={colaboradores}
+        sugestoesPessoal={sugestoesPessoal}
         gravado={carregar}
       />
 

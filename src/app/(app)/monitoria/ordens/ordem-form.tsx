@@ -5,13 +5,16 @@
  *
  * Na criação é o preenchimento inteiro do MCSQ de uma vez, fiel ao
  * papel da Cornelder: a máquina PUXA-SE com o MESMO filtro da oficina
- * (SelecionarEquipamento - nº e equipamento chegam sozinhos), o
- * cabeçalho preenche-se e entram as linhas da descrição (com a rubrica
- * do criador), o diário de pessoal, o diário de materiais e as avarias.
- * No fim, as DUAS ABERTURAS combinadas: gravar e abrir a OS LA NA
- * OFICINA para ir preenchê-la na ficha, ou gravar e deixar a OS aberta
- * e continuar aqui - nunca mais se cria a mesma obra duas vezes.
- * Na edição só mexe no cabeçalho (as linhas editam-se na página do MCSQ).
+ * (SelecionarEquipamento - nº e equipamento chegam sozinhos), os
+ * tempos aceitam HORAS E MINUTOS, o diário de pessoal conhece os
+ * nomes (os aprendidos nos MCSQ anteriores + os colaboradores da
+ * base - escolher um nome preenche a caracha e a empresa sozinho,
+ * como no MCSQ), a descrição da ordem é UMA só (nasce como a linha 1
+ * do MCSQ, com a rubrica do criador) e entram o diário de materiais e
+ * as avarias. No fim, as DUAS ABERTURAS combinadas: gravar e abrir a
+ * OS LA NA OFICINA para ir preenchê-la na ficha, ou gravar e deixar a
+ * OS aberta e continuar aqui - nunca mais se cria a mesma obra duas
+ * vezes. Na edição só mexe no cabeçalho (as linhas editam-se no MCSQ).
  */
 
 import { useState } from "react";
@@ -21,13 +24,11 @@ import { enviar } from "@/components/oficina/ui-bits";
 import { SelecionarEquipamento } from "@/components/oficina/selecionar-equipamento";
 import { toast } from "sonner";
 import {
-  MAX_DESC_MCSQ,
   MAX_MATERIAIS_MCSQ,
   MAX_PESSOAL_MCSQ,
   maquinaDuplicada,
   normalizaMaquina,
   problemaAvariaLinha,
-  problemaDescricaoLinha,
   problemaMaterialLinha,
   problemaOrdem,
   problemaPessoalLinha,
@@ -35,11 +36,32 @@ import {
   type TipoOs,
   type Turno
 } from "@/lib/monitoria";
-import { ESTADOS_FISICO, SECTORES, type Equipamento } from "@/lib/oficina";
+import {
+  ESTADOS_FISICO,
+  SECTORES,
+  type ColaboradorLinha,
+  type Equipamento
+} from "@/lib/oficina";
 import { dataHojeISO } from "@/lib/rh";
 
 export const CAMPO_CLASSE = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
 export const CAMPO_AREA_CLASSE = "min-h-16 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm";
+
+/** Os tempos vivem em horas decimais na base (1.5 = 1h30) mas o
+    preenchimento aceita minutos, como se pede. */
+function partesTempo(v: string): { h: string; m: string } {
+  const x = Number(v || 0) || 0;
+  const h = Math.floor(x);
+  const m = Math.round((x - h) * 60);
+  return { h: h ? String(h) : "", m: m ? String(m) : "" };
+}
+
+function juntaTempo(h: string, m: string): string {
+  const hh = Number(h || 0) || 0;
+  const mm = Number(m || 0) || 0;
+  if (!hh && !mm) return "";
+  return String(Math.round(((hh * 60 + mm) / 60) * 100) / 100);
+}
 
 export type FormOrdem = {
   id?: number;
@@ -55,8 +77,6 @@ export type FormOrdem = {
   tempo_reparo_horas: string;
   n_obra_cdm: string;
   observacoes: string;
-  /* as linhas do MCSQ (só na criação) */
-  descricoes: string[];
   pessoal: { nome: string; caracha: string; empresa: string }[];
   materiais: { data: string; codigo: string; descricao: string; quantidade: string }[];
   avarias: { motivo: string; causa: string; solucao: string; consequencia: string }[];
@@ -82,7 +102,6 @@ export function formDe(o: Ordem, equipamentos: Equipamento[]): FormOrdem {
     tempo_reparo_horas: o.tempo_reparo_horas == null ? "" : String(o.tempo_reparo_horas),
     n_obra_cdm: o.n_obra_cdm || "",
     observacoes: o.observacoes || "",
-    descricoes: [],
     pessoal: [],
     materiais: [],
     avarias: [],
@@ -103,7 +122,6 @@ export const formVazio = (): FormOrdem => ({
   tempo_reparo_horas: "",
   n_obra_cdm: "",
   observacoes: "",
-  descricoes: [],
   pessoal: [],
   materiais: [],
   avarias: [],
@@ -117,6 +135,10 @@ type Props = {
   fechar: () => void;
   ordens: Ordem[] | null;
   equipamentos: Equipamento[];
+  /** Os colaboradores activos da base (nome + nº de caracha). */
+  colaboradores?: ColaboradorLinha[];
+  /** O que o sistema já aprendeu do pessoal nos MCSQ anteriores. */
+  sugestoesPessoal?: { nome: string; caracha: string; empresa: string }[];
   /** Chamado depois de gravar (a lista refresca do lado de cima). */
   gravado: () => Promise<void>;
 };
@@ -124,7 +146,16 @@ type Props = {
 /** Máximo de avarias na criação (no papel o bloco é aberto). */
 export const MAX_AVIARIAS_NOVAS = 12;
 
-export function OrdemFormModal({ modal, setModal, fechar, ordens, equipamentos, gravado }: Props) {
+export function OrdemFormModal({
+  modal,
+  setModal,
+  fechar,
+  ordens,
+  equipamentos,
+  colaboradores = [],
+  sugestoesPessoal = [],
+  gravado
+}: Props) {
   const [aGravar, setAGravar] = useState(false);
   const router = useRouter();
   if (!modal) return null;
@@ -144,10 +175,6 @@ export function OrdemFormModal({ modal, setModal, fechar, ordens, equipamentos, 
   /* Validação das linhas do MCSQ, uma a uma, com o nº da linha. */
   function problemasDasLinhas(): string[] {
     if (!modal) return [];
-    for (let i = 0; i < modal.descricoes.length; i++) {
-      const p = problemaDescricaoLinha({ descricao: modal.descricoes[i] });
-      if (p.length) return [`Linha ${i + 1} da descrição: ${p.join(" ")}`];
-    }
     for (let i = 0; i < modal.pessoal.length; i++) {
       const p = problemaPessoalLinha({ nome: modal.pessoal[i].nome });
       if (p.length) return [`Linha ${i + 1} do diário de pessoal: ${p.join(" ")}`];
@@ -197,8 +224,8 @@ export function OrdemFormModal({ modal, setModal, fechar, ordens, equipamentos, 
       toast.error("Escolhe o estado físico da máquina na oficina.");
       return;
     }
-    if (!modal.descricao.trim() && modal.descricoes.length === 0) {
-      toast.error("Escreve a descrição da ordem (resumo ou 1ª linha): é ela que abre a OS na oficina.");
+    if (!modal.descricao.trim()) {
+      toast.error("Escreve a descrição da ordem: é ela que abre a OS na oficina.");
       return;
     }
     setAGravar(true);
@@ -218,7 +245,6 @@ export function OrdemFormModal({ modal, setModal, fechar, ordens, equipamentos, 
           tempo_reparo_horas: modal.tempo_reparo_horas,
           n_obra_cdm: modal.n_obra_cdm,
           observacoes: modal.observacoes,
-          descricoes: modal.descricoes,
           pessoal: modal.pessoal,
           materiais: modal.materiais,
           avarias: modal.avarias,
@@ -290,6 +316,37 @@ export function OrdemFormModal({ modal, setModal, fechar, ordens, equipamentos, 
   }
 
   const escolhida = equipamentos.find((e) => String(e.id) === modal.equipId) || null;
+
+  /* Os nomes que o campo do pessoal conhece: o que o sistema aprendeu
+     nos MCSQ anteriores + os colaboradores activos da base. Escolher
+     um nome preenche a caracha (e a empresa) sozinho, como no MCSQ. */
+  const nomesConhecidos: { nome: string; caracha: string; empresa: string }[] = [];
+  const vistosNome = new Set<string>();
+  for (const p of sugestoesPessoal) {
+    const chave = normalizaMaquina(p.nome);
+    if (!chave || vistosNome.has(chave)) continue;
+    vistosNome.add(chave);
+    nomesConhecidos.push({ nome: p.nome, caracha: p.caracha, empresa: p.empresa || "Danmo" });
+  }
+  for (const c of colaboradores) {
+    const chave = normalizaMaquina(c.name || "");
+    if (!chave || vistosNome.has(chave)) continue;
+    vistosNome.add(chave);
+    nomesConhecidos.push({ nome: c.name || "", caracha: c.code || "", empresa: "Danmo" });
+  }
+
+  function escolherNomePessoal(i: number, nome: string) {
+    if (!modal) return;
+    const conhecido = nomesConhecidos.find((p) => p.nome === nome);
+    const linhas = [...modal.pessoal];
+    linhas[i] = {
+      ...linhas[i],
+      nome,
+      caracha: conhecido?.caracha || linhas[i].caracha,
+      empresa: conhecido?.empresa || linhas[i].empresa
+    };
+    setModal({ ...modal, pessoal: linhas });
+  }
 
   return (
     <Modal
@@ -379,32 +436,78 @@ export function OrdemFormModal({ modal, setModal, fechar, ordens, equipamentos, 
           </div>
           {modal.tipo_os === "corretiva" && (
             <label className="block space-y-1 text-sm">
-              <span className="font-medium">Tempo estimado de diagnóstico (horas) *</span>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                className={CAMPO_CLASSE}
-                value={modal.tempo_diag_horas}
-                onChange={(e) => setModal({ ...modal, tempo_diag_horas: e.target.value })}
-                placeholder="Ex.: 2"
-              />
+              <span className="font-medium">Tempo estimado de diagnóstico *</span>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  max="23"
+                  className={CAMPO_CLASSE}
+                  value={partesTempo(modal.tempo_diag_horas).h}
+                  onChange={(e) =>
+                    setModal({
+                      ...modal,
+                      tempo_diag_horas: juntaTempo(e.target.value, partesTempo(modal.tempo_diag_horas).m)
+                    })
+                  }
+                  placeholder="Horas"
+                  aria-label="Horas de diagnóstico"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  max="59"
+                  className={CAMPO_CLASSE}
+                  value={partesTempo(modal.tempo_diag_horas).m}
+                  onChange={(e) =>
+                    setModal({
+                      ...modal,
+                      tempo_diag_horas: juntaTempo(partesTempo(modal.tempo_diag_horas).h, e.target.value)
+                    })
+                  }
+                  placeholder="Minutos"
+                  aria-label="Minutos de diagnóstico"
+                />
+              </div>
             </label>
           )}
           <label className="block space-y-1 text-sm">
-            <span className="font-medium">Tempo estimado de reparo (horas)</span>
-            <input
-              type="number"
-              min="0"
-              step="0.5"
-              className={CAMPO_CLASSE}
-              value={modal.tempo_reparo_horas}
-              onChange={(e) => setModal({ ...modal, tempo_reparo_horas: e.target.value })}
-              placeholder="Tempo previsto para a reparação"
-            />
+            <span className="font-medium">Tempo estimado de reparo</span>
+            <div className="flex gap-2">
+              <input
+                type="number"
+                min="0"
+                max="23"
+                className={CAMPO_CLASSE}
+                value={partesTempo(modal.tempo_reparo_horas).h}
+                onChange={(e) =>
+                  setModal({
+                    ...modal,
+                    tempo_reparo_horas: juntaTempo(e.target.value, partesTempo(modal.tempo_reparo_horas).m)
+                  })
+                }
+                placeholder="Horas"
+                aria-label="Horas de reparo"
+              />
+              <input
+                type="number"
+                min="0"
+                max="59"
+                className={CAMPO_CLASSE}
+                value={partesTempo(modal.tempo_reparo_horas).m}
+                onChange={(e) =>
+                  setModal({
+                    ...modal,
+                    tempo_reparo_horas: juntaTempo(partesTempo(modal.tempo_reparo_horas).h, e.target.value)
+                  })
+                }
+                placeholder="Minutos"
+                aria-label="Minutos de reparo"
+              />
+            </div>
           </label>
           <label className="block space-y-1 text-sm">
-            <span className="font-medium">Descrição da ordem de serviço (resumo)</span>
+            <span className="font-medium">Descrição da ordem de serviço *</span>
             <textarea
               className={CAMPO_AREA_CLASSE}
               value={modal.descricao}
@@ -424,58 +527,8 @@ export function OrdemFormModal({ modal, setModal, fechar, ordens, equipamentos, 
 
         {!eEdicao && (
           <>
-            {/* As linhas da descrição (1-5, cada uma com a tua rubrica) */}
-            <section className="space-y-2" data-novo-descricoes>
-              <p className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
-                Descrição da ordem de serviço (linhas do papel)
-              </p>
-              {modal.descricoes.map((t, i) => (
-                <div key={i} className="flex items-start gap-2" data-linha-nova-desc={i + 1}>
-                  <span className="pt-2 text-xs tabular-nums text-muted-foreground">{i + 1}.</span>
-                  <textarea
-                    className="min-h-10 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-                    value={t}
-                    onChange={(e) => {
-                      const linhas = [...modal.descricoes];
-                      linhas[i] = e.target.value;
-                      setModal({ ...modal, descricoes: linhas });
-                    }}
-                    placeholder={`Linha ${i + 1} da descrição…`}
-                    aria-label={`Linha ${i + 1} da descrição`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setModal({ ...modal, descricoes: modal.descricoes.filter((_, j) => j !== i) })
-                    }
-                    aria-label={`Remover linha ${i + 1}`}
-                    className="mt-1.5 rounded-md border border-input px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-              {modal.descricoes.length < MAX_DESC_MCSQ ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setModal({ ...modal, descricoes: [...modal.descricoes, ""] })
-                  }
-                  className="inline-flex h-8 items-center rounded-md border border-primario/40 bg-primario/5 px-3 text-xs font-semibold text-primario hover:bg-primario/10"
-                >
-                  + Adicionar linha da descrição
-                </button>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  O papel tem {MAX_DESC_MCSQ} linhas - já estão todas aqui.
-                </p>
-              )}
-              <p className="text-xs text-muted-foreground">
-                A rubrica de cada linha fica com o teu nome, posta sozinha.
-              </p>
-            </section>
-
-            {/* Diário de pessoal (1-5) */}
+            {/* Diário de pessoal (1-5): os nomes que o sistema conhece
+                preenchem a caracha e a empresa sozinhos */}
             <section className="space-y-2" data-novo-pessoal>
               <p className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
                 Diário de pessoal
@@ -484,12 +537,9 @@ export function OrdemFormModal({ modal, setModal, fechar, ordens, equipamentos, 
                 <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1fr_1fr_auto]">
                   <input
                     className={CAMPO_CLASSE}
+                    list="sugestoes-pessoal-nova"
                     value={p.nome}
-                    onChange={(e) => {
-                      const linhas = [...modal.pessoal];
-                      linhas[i] = { ...p, nome: e.target.value };
-                      setModal({ ...modal, pessoal: linhas });
-                    }}
+                    onChange={(e) => escolherNomePessoal(i, e.target.value)}
                     placeholder="Nome"
                     aria-label={`Nome do colaborador ${i + 1}`}
                   />
@@ -538,7 +588,15 @@ export function OrdemFormModal({ modal, setModal, fechar, ordens, equipamentos, 
                   + Adicionar colaborador
                 </button>
               )}
-              <p className="text-xs text-muted-foreground">Máximo de {MAX_PESSOAL_MCSQ} linhas do papel.</p>
+              <p className="text-xs text-muted-foreground">
+                Máximo de {MAX_PESSOAL_MCSQ} linhas do papel; escolher um nome conhecido preenche
+                a caracha e a empresa sozinho.
+              </p>
+              <datalist id="sugestoes-pessoal-nova">
+                {nomesConhecidos.map((p) => (
+                  <option key={p.nome} value={p.nome} />
+                ))}
+              </datalist>
             </section>
 
             {/* Diário de materiais (1-8) */}

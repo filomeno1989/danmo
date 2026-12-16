@@ -38,6 +38,7 @@ import {
   Wrench,
   KeyRound,
   HardHat,
+  ScanEye,
   ClipboardList,
   Settings,
   ChevronRight,
@@ -88,6 +89,7 @@ const ICONES: Record<string, LucideIcon> = {
   Wrench,
   KeyRound,
   HardHat,
+  ScanEye,
   ClipboardList,
   Settings
 };

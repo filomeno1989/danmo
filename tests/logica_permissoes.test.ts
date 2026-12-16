@@ -110,8 +110,8 @@ describe("pode(): as 3 marcas", () => {
 });
 
 describe("PAGINAS: o mapa das páginas atribuíveis", () => {
-  test("são as 53 páginas reais dos 9 módulos no ar (18 + 6 da Faturação + 3 do RH + 4 da Aquisição + 4 das Férias + 7 do HST + 8 da Ferramentaria + 3 do DT), com as Escalas ocultas fora da matriz", () => {
-    expect(PAGINAS.length).toBe(53);
+  test("são as 54 páginas reais dos 10 módulos no ar (18 + 6 da Faturação + 3 do RH + 4 da Aquisição + 4 das Férias + 7 do HST + 8 da Ferramentaria + 3 do DT + 1 da Monitoria), com as Escalas ocultas fora da matriz", () => {
+    expect(PAGINAS.length).toBe(54);
     const modulos = new Set(PAGINAS.map((p) => p.modulo));
     expect([...modulos].sort()).toEqual([
       "admin",
@@ -119,6 +119,7 @@ describe("PAGINAS: o mapa das páginas atribuíveis", () => {
       "dt",
       "ferramentaria",
       "hst",
+      "monitoria",
       "oficina",
       "stock"
     ]);
@@ -129,6 +130,18 @@ describe("PAGINAS: o mapa das páginas atribuíveis", () => {
     // Fora da matriz, labelPagina cai no fallback cru (nada de "Escalas - ").
     expect(labelPagina("escalas.mensal")).toBe("escalas.mensal");
     expect(labelPagina("escalas.configuracoes")).toBe("escalas.configuracoes");
+  });
+  test("a Monitoria CdM entra na matriz com a página das Ordens", () => {
+    const mon = PAGINAS.filter((p) => p.pagina.startsWith("monitoria"));
+    expect(mon.length).toBe(1);
+    expect(mon[0]).toEqual({
+      pagina: "monitoria.ordens",
+      label: "Ordens",
+      modulo: "monitoria",
+      href: "/monitoria/ordens"
+    });
+    // "Ordens" sozinho não diz nada na matriz: labelPagina junta o módulo.
+    expect(labelPagina("monitoria.ordens")).toBe("Ordens (Monitoria CdM)");
   });
   test("a Ferramentaria entra na matriz com as 8 páginas do módulo", () => {
     const ferr = PAGINAS.filter((p) => p.pagina.startsWith("ferramentaria"));

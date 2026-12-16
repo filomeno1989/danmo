@@ -122,3 +122,11 @@ export async function autorizadoDT(
 ): Promise<Sessao | NextResponse> {
   return autorizado(pagina, accao);
 }
+
+/** Guarda das rotas /api/monitoria/* (Monitoria CdM). */
+export async function autorizadoMonitoria(
+  pagina: string,
+  accao: AccaoPagina | string
+): Promise<Sessao | NextResponse> {
+  return autorizado(pagina, accao);
+}

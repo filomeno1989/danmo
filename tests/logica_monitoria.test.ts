@@ -14,9 +14,13 @@ import {
   ESTADOS,
   ETAPAS_MCSQ,
   LABEL_TRANSICAO,
+  MAX_DESC_MCSQ,
+  MAX_MATERIAIS_MCSQ,
+  MAX_PESSOAL_MCSQ,
   TRANSICOES,
   contarPorEstado,
   corDias,
+  dataISOValida,
   diasNoEstado,
   etiquetaEstado,
   fmtData,
@@ -27,7 +31,11 @@ import {
   maquinaDuplicada,
   normalizaMaquina,
   num,
+  problemaAvariaLinha,
+  problemaDescricaoLinha,
+  problemaMaterialLinha,
   problemaOrdem,
+  problemaPessoalLinha,
   problemaTransicao,
   podeTransitar,
   textoDias,
@@ -327,5 +335,43 @@ describe("etapas de aprovação do MCSQ", () => {
       "mcsq_cdm_superintendente",
       "mcsq_cdm_chefe"
     ]);
+  });
+});
+
+/* ============ o MCSQ fiel ao papel da Cornelder ============ */
+
+describe("o MCSQ fiel ao papel", () => {
+  test("os limites do papel: 5 linhas de descrição, 5 de pessoal, 8 de materiais", () => {
+    expect(MAX_DESC_MCSQ).toBe(5);
+    expect(MAX_PESSOAL_MCSQ).toBe(5);
+    expect(MAX_MATERIAIS_MCSQ).toBe(8);
+  });
+  test("linha de descrição sem texto não passa", () => {
+    expect(problemaDescricaoLinha({ descricao: "Trocado o óleo do compressor" })).toEqual([]);
+    expect(problemaDescricaoLinha({ descricao: "   " })).toHaveLength(1);
+    expect(problemaDescricaoLinha({})).toHaveLength(1);
+  });
+  test("no pessoal, só o nome é obrigatório", () => {
+    expect(problemaPessoalLinha({ nome: "Jones Gordo" })).toEqual([]);
+    expect(problemaPessoalLinha({ nome: "" })).toHaveLength(1);
+  });
+  test("no material, descrição obrigatória e data/qty inválidas apanhadas", () => {
+    expect(
+      problemaMaterialLinha({ descricao: "Filtro hidráulico", data: "2026-12-16", quantidade: 2 })
+    ).toEqual([]);
+    expect(problemaMaterialLinha({ descricao: "Filtro hidráulico" })).toEqual([]);
+    expect(problemaMaterialLinha({ descricao: "" })).toHaveLength(1);
+    expect(problemaMaterialLinha({ descricao: "X", data: "16/12/2026" }).join(" ")).toContain("data");
+    expect(problemaMaterialLinha({ descricao: "X", quantidade: "muita" }).join(" ")).toContain("quantidade");
+  });
+  test("na avaria, o motivo é obrigatório (causa/solução ficam à mão)", () => {
+    expect(problemaAvariaLinha({ motivo: "Fuga no cilindro" })).toEqual([]);
+    expect(problemaAvariaLinha({ motivo: "" })).toHaveLength(1);
+  });
+  test("dataISOValida aceita AAAA-MM-DD e recusa o resto", () => {
+    expect(dataISOValida("2026-12-16")).toBe(true);
+    expect(dataISOValida("16/12/2026")).toBe(false);
+    expect(dataISOValida(null)).toBe(false);
+    expect(dataISOValida("")).toBe(false);
   });
 });

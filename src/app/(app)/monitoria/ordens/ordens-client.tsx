@@ -17,7 +17,7 @@ import { Cabeca, Etiqueta, enviar, pedir } from "@/components/oficina/ui-bits";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { semAcentos } from "@/lib/uso-comum";
-import { dataHojeISO } from "@/lib/rh";
+import { OrdemFormModal, CAMPO_CLASSE, CAMPO_AREA_CLASSE, formDe, formVazio, type FormOrdem } from "./ordem-form";
 import {
   COR_DIAS,
   ESTADOS,
@@ -29,39 +29,18 @@ import {
   fmtData,
   fmtDataHora,
   labelTransicao,
-  maquinaDuplicada,
-  problemaOrdem,
   problemaTransicao,
   textoDias,
   type EstadoOrdem,
   type EstadoMcsq,
   type Mcsq,
   type Ordem,
-  type TipoOs,
-  type TransicaoEstado,
-  type Turno
+  type TransicaoEstado
 } from "@/lib/monitoria";
 
 type Contagens = Record<EstadoOrdem, number>;
 
 type Detalhe = { ordem: Ordem; historico: TransicaoEstado[]; mcsq: Mcsq | null };
-
-type FormOrdem = {
-  id?: number;
-  n_maquina: string;
-  equipamento: string;
-  tipo_os: TipoOs;
-  turno: Turno;
-  data_abertura: string;
-  descricao: string;
-  tempo_diag_horas: string;
-  tempo_reparo_horas: string;
-  n_obra_cdm: string;
-  observacoes: string;
-};
-
-const CAMPO_CLASSE = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
-const CAMPO_AREA_CLASSE = "min-h-16 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm";
 
 const COR_MCSQ: Record<EstadoMcsq, string> = {
   rascunho: "bg-muted text-muted-foreground",
@@ -76,35 +55,6 @@ const LABEL_MCSQ: Record<EstadoMcsq, string> = {
   aprovada: "MCSQ aprovada",
   rejeitada: "MCSQ rejeitada"
 };
-
-function formDe(o: Ordem): FormOrdem {
-  return {
-    id: o.id,
-    n_maquina: o.n_maquina,
-    equipamento: o.equipamento || "",
-    tipo_os: o.tipo_os,
-    turno: o.turno,
-    data_abertura: o.data_abertura.slice(0, 10),
-    descricao: o.descricao || "",
-    tempo_diag_horas: o.tempo_diag_horas == null ? "" : String(o.tempo_diag_horas),
-    tempo_reparo_horas: o.tempo_reparo_horas == null ? "" : String(o.tempo_reparo_horas),
-    n_obra_cdm: o.n_obra_cdm || "",
-    observacoes: o.observacoes || ""
-  };
-}
-
-const formVazio = (): FormOrdem => ({
-  n_maquina: "",
-  equipamento: "",
-  tipo_os: "corretiva",
-  turno: "07/17",
-  data_abertura: dataHojeISO(),
-  descricao: "",
-  tempo_diag_horas: "",
-  tempo_reparo_horas: "",
-  n_obra_cdm: "",
-  observacoes: ""
-});
 
 export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; podeApagar: boolean }) {
   const [ordens, setOrdens] = useState<Ordem[] | null>(null);
@@ -189,30 +139,6 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
         : (a.estado_desde || "").localeCompare(b.estado_desde || "")
     );
   }, [ordens, filtro, busca]);
-
-  async function gravarForm() {
-    if (!modalForm) return;
-    const problemas = problemaOrdem(modalForm);
-    if (problemas.length) {
-      toast.error(problemas.join(" "));
-      return;
-    }
-    if (maquinaDuplicada(ordens || [], modalForm.n_maquina, modalForm.id)) {
-      toast.error(`A máquina ${modalForm.n_maquina} já tem uma ordem aberta connosco.`);
-      return;
-    }
-    try {
-      await enviar(
-        "/api/monitoria/ordens",
-        { action: modalForm.id ? "editar" : "criar", ...modalForm },
-        modalForm.id ? "Ordem gravada." : "Ordem registada."
-      );
-      setModalForm(null);
-      await carregar();
-    } catch {
-      /* o toast do enviar já mostrou o erro da API */
-    }
-  }
 
   async function transitar() {
     if (!modalTransitar) return;
@@ -408,6 +334,13 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
                           >
                             Detalhes
                           </button>
+                          <a
+                            href={`/monitoria/ordens/${o.id}`}
+                            className="rounded-md border border-primario/40 bg-primario/5 px-2 py-1 text-xs font-medium text-primario hover:bg-primario/10"
+                            title="O formulário MCSQ desta ordem"
+                          >
+                            MCSQ
+                          </a>
                           {podeMexer &&
                             (TRANSICOES[o.estado] || []).map((para) => (
                               <button
@@ -462,157 +395,14 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
         </div>
       )}
 
-      {/* Nova ordem / editar cabeçalho */}
-      <Modal
-        aberto={modalForm !== null}
+      {/* Nova ordem / editar cabeçalho (formulário partilhado com o MCSQ) */}
+      <OrdemFormModal
+        modal={modalForm}
+        setModal={setModalForm}
         fechar={() => setModalForm(null)}
-        titulo={modalForm?.id ? "Editar ordem" : "Nova ordem de serviço"}
-        subtitulo="O cabeçalho do MCSQ: máquina, tipo de OS, turno e datas"
-        largura="max-w-lg"
-      >
-        {modalForm && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              gravarForm();
-            }}
-            className="space-y-3"
-            data-modal-ordem
-          >
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1 text-sm">
-                <span className="font-medium">Nº da máquina *</span>
-                <input
-                  className={CAMPO_CLASSE}
-                  value={modalForm.n_maquina}
-                  onChange={(e) => setModalForm({ ...modalForm, n_maquina: e.target.value })}
-                  placeholder="Ex.: EQ-001"
-                  required
-                />
-              </label>
-              <label className="block space-y-1 text-sm">
-                <span className="font-medium">Equipamento</span>
-                <input
-                  className={CAMPO_CLASSE}
-                  value={modalForm.equipamento}
-                  onChange={(e) => setModalForm({ ...modalForm, equipamento: e.target.value })}
-                  placeholder="Marca / modelo"
-                />
-              </label>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1 text-sm">
-                <span className="font-medium">Tipo de ordem *</span>
-                <select
-                  className={CAMPO_CLASSE}
-                  value={modalForm.tipo_os}
-                  onChange={(e) => setModalForm({ ...modalForm, tipo_os: e.target.value as TipoOs })}
-                >
-                  <option value="corretiva">Manutenção corretiva</option>
-                  <option value="preventiva">Manutenção preventiva</option>
-                </select>
-              </label>
-              <label className="block space-y-1 text-sm">
-                <span className="font-medium">Turno *</span>
-                <select
-                  className={CAMPO_CLASSE}
-                  value={modalForm.turno}
-                  onChange={(e) => setModalForm({ ...modalForm, turno: e.target.value as Turno })}
-                >
-                  <option value="07/19">07/19 - Manhã</option>
-                  <option value="19/07">19/07 - Noite</option>
-                  <option value="07/17">07/17 - Normal</option>
-                </select>
-              </label>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1 text-sm">
-                <span className="font-medium">Data de abertura *</span>
-                <input
-                  type="date"
-                  className={CAMPO_CLASSE}
-                  value={modalForm.data_abertura}
-                  onChange={(e) => setModalForm({ ...modalForm, data_abertura: e.target.value })}
-                  required
-                />
-              </label>
-              <label className="block space-y-1 text-sm">
-                <span className="font-medium">Nº de obra da CdM</span>
-                <input
-                  className={CAMPO_CLASSE}
-                  value={modalForm.n_obra_cdm}
-                  onChange={(e) => setModalForm({ ...modalForm, n_obra_cdm: e.target.value })}
-                  placeholder="Se já veio à entrada"
-                />
-              </label>
-            </div>
-            {modalForm.tipo_os === "corretiva" && (
-              <label className="block space-y-1 text-sm">
-                <span className="font-medium">Tempo estimado de diagnóstico (horas) *</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  className={CAMPO_CLASSE}
-                  value={modalForm.tempo_diag_horas}
-                  onChange={(e) => setModalForm({ ...modalForm, tempo_diag_horas: e.target.value })}
-                  placeholder="Ex.: 2"
-                />
-              </label>
-            )}
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium">Tempo estimado de reparo (horas)</span>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                className={CAMPO_CLASSE}
-                value={modalForm.tempo_reparo_horas}
-                onChange={(e) => setModalForm({ ...modalForm, tempo_reparo_horas: e.target.value })}
-                placeholder="Tempo previsto para a reparação"
-              />
-            </label>
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium">Descrição da ordem de serviço</span>
-              <textarea
-                className={CAMPO_AREA_CLASSE}
-                value={modalForm.descricao}
-                onChange={(e) => setModalForm({ ...modalForm, descricao: e.target.value })}
-                placeholder="Avaria encontrada / diagnosticada ou motivo de entrada"
-              />
-            </label>
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium">Observações</span>
-              <textarea
-                className={CAMPO_AREA_CLASSE}
-                value={modalForm.observacoes}
-                onChange={(e) => setModalForm({ ...modalForm, observacoes: e.target.value })}
-              />
-            </label>
-            {!modalForm.id && (
-              <p className="text-xs text-muted-foreground">
-                Sem nº de obra, a ordem nasce connosco à espera do MCSQ; com nº de obra,
-                nasce logo em execução. O formulário MCSQ de receção cria-se junto.
-              </p>
-            )}
-            <div className="flex gap-2 pt-1">
-              <button
-                type="submit"
-                className="inline-flex h-9 items-center rounded-md bg-primario px-3 text-sm font-semibold text-white hover:opacity-90"
-              >
-                {modalForm.id ? "Gravar" : "Registar"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setModalForm(null)}
-                className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm hover:bg-muted"
-              >
-                Cancelar
-              </button>
-            </div>
-          </form>
-        )}
-      </Modal>
+        ordens={ordens}
+        gravado={carregar}
+      />
 
       {/* Transição de estado */}
       <Modal

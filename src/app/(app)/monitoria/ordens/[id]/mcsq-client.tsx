@@ -25,7 +25,9 @@ import { dataHojeISO } from "@/lib/rh";
 import type { Equipamento } from "@/lib/oficina";
 import {
   COR_DIAS,
+  COR_MCSQ,
   ESTADOS,
+  LABEL_MCSQ,
   MAX_DESC_MCSQ,
   MAX_MATERIAIS_MCSQ,
   MAX_PESSOAL_MCSQ,
@@ -34,11 +36,13 @@ import {
   etiquetaEstado,
   fmtData,
   fmtDataHora,
+  problemaAprovacaoMcsq,
   problemaAvariaLinha,
   problemaDescricaoLinha,
   problemaMaterialLinha,
   problemaPessoalLinha,
   textoDias,
+  type AprovacaoMcsq,
   type AvariaMcsq,
   type DescricaoMcsq,
   type MaterialMcsq,
@@ -59,6 +63,7 @@ type DadosMcsq = {
   materiais: MaterialMcsq[];
   avarias: AvariaMcsq[];
   historico: TransicaoEstado[];
+  aprovacoes: AprovacaoMcsq[];
   sugestoes: SugestoesMcsq;
   equipamentos?: Equipamento[];
 };
@@ -79,24 +84,34 @@ type ModalAvaria = {
   consequencia: string;
 };
 
-const COR_MCSQ: Record<NonNullable<Mcsq>["estado"], string> = {
-  rascunho: "bg-muted text-muted-foreground",
+const COR_DECISAO: Record<AprovacaoMcsq["decisao"], string> = {
   entregue: "bg-ambar-claro text-ambar-texto",
   aprovada: "bg-sucesso-bg text-sucesso",
   rejeitada: "bg-erro-bg text-erro"
 };
 
-const LABEL_MCSQ: Record<NonNullable<Mcsq>["estado"], string> = {
-  rascunho: "MCSQ em rascunho",
-  entregue: "MCSQ entregue à CdM",
-  aprovada: "MCSQ aprovada",
-  rejeitada: "MCSQ rejeitada"
+const LABEL_DECISAO: Record<AprovacaoMcsq["decisao"], string> = {
+  entregue: "entregue à CdM",
+  aprovada: "APROVADO pela CdM",
+  rejeitada: "REJEITADO pela CdM"
 };
 
-export function McsqClient({ ordemId, podeMexer }: { ordemId: number; podeMexer: boolean }) {
+export function McsqClient({
+  ordemId,
+  podeMexer,
+  podeAprovar
+}: {
+  ordemId: number;
+  podeMexer: boolean;
+  podeAprovar: boolean;
+}) {
   const [dados, setDados] = useState<DadosMcsq | null>(null);
   const [falha, setFalha] = useState("");
   const [equip, setEquip] = useState<Equipamento[]>([]);
+
+  /* A decisão da CdM (fase 3): a nota acompanha aprovar/rejeitar. */
+  const [notaDecisao, setNotaDecisao] = useState("");
+  const [aDecidir, setADecidir] = useState(false);
 
   /* Editor inline das linhas de descrição (adicionar ou editar). */
   const [textoDesc, setTextoDesc] = useState("");
@@ -150,6 +165,39 @@ export function McsqClient({ ordemId, podeMexer }: { ordemId: number; podeMexer:
   const selado = ordem?.estado === "fechada";
   const mexer = podeMexer && !selado;
   const sugestoes = dados?.sugestoes;
+
+  /* Fase 3 - a decisão da CdM sobre o MCSQ e a re-entrega da Danmo. */
+  async function decidir(decisao: "aprovada" | "rejeitada") {
+    if (!dados || aDecidir) return;
+    const problemas = problemaAprovacaoMcsq(dados.mcsq?.estado || null, decisao, notaDecisao);
+    if (problemas.length) {
+      toast.error(problemas.join(" "));
+      return;
+    }
+    setADecidir(true);
+    try {
+      await gravar(
+        { action: decisao, ordem_id: ordemId, nota: notaDecisao },
+        decisao === "aprovada" ? "MCSQ aprovado - decisão registada." : "MCSQ rejeitado - decisão registada."
+      );
+      setNotaDecisao("");
+    } finally {
+      setADecidir(false);
+    }
+  }
+
+  async function entregarDeNovo() {
+    if (!dados || aDecidir) return;
+    setADecidir(true);
+    try {
+      await gravar(
+        { action: "entregar", ordem_id: ordemId },
+        "MCSQ entregue de novo à CdM: à espera da decisão."
+      );
+    } finally {
+      setADecidir(false);
+    }
+  }
 
   async function gravar(corpo: Record<string, unknown>, msg: string): Promise<boolean> {
     try {
@@ -956,9 +1004,93 @@ export function McsqClient({ ordemId, podeMexer }: { ordemId: number; podeMexer:
               )}
             </div>
             <p className="mt-3 text-xs text-muted-foreground">
-              As assinaturas recolhem-se na folha impressa; as aprovações com login das contas
-              da CdM entram na fase das aprovações.
+              As assinaturas recolhem-se na folha impressa; a aprovação com login fica na secção
+              das decisões da CdM.
             </p>
+          </section>
+
+          {/* 6. As decisões da CdM (fase 3): a timeline imutável e a barra de decisão */}
+          <section className="card-sombra p-4" data-mcsq-aprovacoes>
+            <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-muted-foreground">
+              As decisões da CdM
+            </h2>
+            {podeAprovar && dados.mcsq?.estado === "entregue" && (
+              <div className="mb-4 space-y-2 rounded-lg border border-primario/30 bg-primario/5 p-3">
+                <p className="text-sm font-semibold">O MCSQ está à espera da decisão da CdM</p>
+                <textarea
+                  className={CAMPO_AREA_CLASSE}
+                  value={notaDecisao}
+                  onChange={(e) => setNotaDecisao(e.target.value)}
+                  placeholder="Nota da decisão (obrigatória só na rejeição): o que a Danmo tem de corrigir…"
+                  aria-label="Nota da decisão"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => decidir("aprovada")}
+                    disabled={aDecidir}
+                    data-btn-aprovar
+                    className="inline-flex h-9 items-center rounded-md bg-sucesso px-3 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                  >
+                    Aprovar MCSQ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => decidir("rejeitada")}
+                    disabled={aDecidir || !notaDecisao.trim()}
+                    data-btn-rejeitar
+                    title="A rejeição exige a nota: diz o que a Danmo tem de corrigir."
+                    className="inline-flex h-9 items-center rounded-md bg-erro px-3 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                  >
+                    Rejeitar MCSQ
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  A decisão fica registada com o teu nome e a data; aprovado, a obra já pode
+                  começar assim que a CdM der o nº de obra.
+                </p>
+              </div>
+            )}
+            {podeMexer && dados.mcsq?.estado === "rejeitada" && ordem?.estado === "aguarda_obra" && (
+              <div className="mb-4 space-y-2 rounded-lg border border-erro/40 bg-erro-bg p-3">
+                <p className="text-sm font-semibold text-erro">O MCSQ foi rejeitado pela CdM</p>
+                <p className="text-xs text-muted-foreground">
+                  Corrige o que está na nota da rejeição e volta a entregar.
+                </p>
+                <button
+                  type="button"
+                  onClick={entregarDeNovo}
+                  disabled={aDecidir}
+                  data-btn-reentregar
+                  className="inline-flex h-9 items-center rounded-md border border-erro/40 bg-background px-3 text-sm font-semibold text-erro hover:bg-erro-bg disabled:opacity-50"
+                >
+                  Voltar a entregar à CdM
+                </button>
+              </div>
+            )}
+            <ol className="space-y-2.5">
+              {(dados.aprovacoes || []).map((a) => (
+                <li key={a.id} className="flex gap-3 text-sm">
+                  <span className="w-28 shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {fmtDataHora(a.criado_em)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-1.5">
+                      <Etiqueta cor={COR_DECISAO[a.decisao]}>{LABEL_DECISAO[a.decisao]}</Etiqueta>
+                      <span className="text-xs text-muted-foreground">por {a.autor}</span>
+                    </p>
+                    {a.nota && (
+                      <p className="mt-0.5 text-xs text-muted-foreground">Nota: {a.nota}</p>
+                    )}
+                  </div>
+                </li>
+              ))}
+              {(dados.aprovacoes || []).length === 0 && (
+                <li className="text-xs text-muted-foreground">
+                  Sem decisões ainda: o MCSQ ainda não foi entregue à CdM.
+                </li>
+              )}
+            </ol>
           </section>
 
           {/* 6. Histórico imutável */}

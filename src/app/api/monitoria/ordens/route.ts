@@ -44,6 +44,7 @@ import {
   problemaPessoalLinha,
   problemaTransicao,
   podeTransitar,
+  type AprovacaoMcsq,
   type AvariaMcsq,
   type DescricaoMcsq,
   type EstadoOrdem,
@@ -54,7 +55,7 @@ import {
   type TransicaoEstado
 } from "@/lib/monitoria";
 
-const PAGINAS_MONITORIA = ["monitoria", "monitoria.ordens"];
+const PAGINAS_MONITORIA = ["monitoria", "monitoria.ordens", "monitoria.cdm"];
 
 /** Texto do corpo: trim + limite, vazio vira null. */
 function texto(v: unknown, limite = 500): string | null {
@@ -85,7 +86,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, ordem, historico, mcsq: mcsq[0] || null, equipamentos });
     }
 
-    const [ordens, equipamentos, colaboradores, pessoaRows] = await Promise.all([
+    const [ordens, equipamentos, colaboradores, pessoaRows, mcsqRows] = await Promise.all([
       queryTudo<Ordem>("monitoria_ordens", "select=*&order=estado_desde.desc"),
       query<Equipamento>("equipment", "select=*&active=eq.true&order=code.asc"),
       query<ColaboradorLinha>(
@@ -95,7 +96,8 @@ export async function GET(req: NextRequest) {
       queryTudo<Pick<PessoalMcsq, "nome" | "caracha" | "empresa">>(
         "monitoria_mcsq_pessoal",
         "select=nome,caracha,empresa&order=id.desc"
-      )
+      ),
+      queryTudo<Pick<Mcsq, "ordem_id" | "estado">>("monitoria_mcsq", "select=ordem_id,estado")
     ]);
     /* O que o sistema já aprendeu nos MCSQ anteriores (o mesmo cálculo
        do MCSQ): nomes únicos com a caracha e a empresa mais recentes. */
@@ -117,6 +119,7 @@ export async function GET(req: NextRequest) {
       contagens: contarPorEstado(ordens),
       equipamentos,
       colaboradores,
+      mcsqEstados: mcsqRows,
       sugestoes: { pessoal: pessoalConhecido.slice(0, 60) }
     });
   } catch (e) {
@@ -543,7 +546,13 @@ export async function POST(req: NextRequest) {
     }
 
     const nObra = String(corpo.n_obra_cdm ?? ordem.n_obra_cdm ?? "");
-    const problemas = problemaTransicao(para, nObra);
+    /* Fase 3: a obra só começa com o MCSQ APROVADO pela CdM - o
+       servidor obriga com o estado real do MCSQ. */
+    const mcsqAntes =
+      ordem.estado === "aguarda_obra" && para === "com_obra"
+        ? (await queryTudo<Mcsq>("monitoria_mcsq", `select=*&ordem_id=eq.${id}`))[0] || null
+        : null;
+    const problemas = problemaTransicao(ordem.estado, para, nObra, mcsqAntes?.estado || null);
     if (problemas.length) {
       return NextResponse.json({ ok: false, erro: problemas.join(" ") }, { status: 400 });
     }
@@ -575,12 +584,23 @@ export async function POST(req: NextRequest) {
     });
 
     /* Quando o MCSQ sai para a CdM (recebida -> aguarda_obra), o
-       estado do formulário acompanha: rascunho passou a entregue. */
+       estado do formulário acompanha: rascunho passou a entregue - e
+       a timeline das decisões da CdM começa aqui (fase 3). */
     if (ordem.estado === "recebida" && para === "aguarda_obra") {
-      await update<Mcsq>("monitoria_mcsq", `ordem_id=eq.${id}`, {
-        estado: "entregue",
-        atualizado_em: agora
-      });
+      const mcsqLinhas = await queryTudo<Mcsq>("monitoria_mcsq", `select=*&ordem_id=eq.${id}`);
+      if (mcsqLinhas[0]) {
+        await update<Mcsq>("monitoria_mcsq", `ordem_id=eq.${id}`, {
+          estado: "entregue",
+          atualizado_em: agora
+        });
+        await insert<AprovacaoMcsq>("monitoria_mcsq_aprovacoes", {
+          ordem_id: id,
+          mcsq_id: mcsqLinhas[0].id,
+          decisao: "entregue",
+          nota: texto(corpo.nota),
+          autor
+        });
+      }
     }
 
     return NextResponse.json({ ok: true, ordem: editadas[0] || null });

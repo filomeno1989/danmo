@@ -31,11 +31,13 @@ import {
   maquinaDuplicada,
   normalizaMaquina,
   num,
+  problemaAprovacaoMcsq,
   problemaAvariaLinha,
   problemaDescricaoLinha,
   problemaMaterialLinha,
   problemaOrdem,
   problemaPessoalLinha,
+  problemaReentregaMcsq,
   problemaTransicao,
   podeTransitar,
   textoDias,
@@ -217,9 +219,49 @@ describe("validações da ordem", () => {
     expect(p.join(" ")).toContain("fecho");
   });
   test("transição para com_obra exige o nº de obra da CdM", () => {
-    expect(problemaTransicao("com_obra", "")).toHaveLength(1);
-    expect(problemaTransicao("com_obra", "OB-2026-1234")).toEqual([]);
-    expect(problemaTransicao("fechada")).toEqual([]);
+    expect(problemaTransicao("aguarda_obra", "com_obra", "")).toHaveLength(1);
+    expect(problemaTransicao("aguarda_obra", "com_obra", "OB-2026-1234", "aprovada")).toEqual([]);
+    expect(problemaTransicao("devolvida_fechar", "fechada")).toEqual([]);
+  });
+});
+
+/* ============ fase 3: as aprovações da CdM ============ */
+
+describe("fase 3: as aprovações da CdM", () => {
+  test("aprovar só um MCSQ entregue", () => {
+    expect(problemaAprovacaoMcsq("entregue", "aprovada", null)).toEqual([]);
+    expect(problemaAprovacaoMcsq("rascunho", "aprovada", null)).toHaveLength(1);
+    expect(problemaAprovacaoMcsq("aprovada", "aprovada", null)).toHaveLength(1);
+    expect(problemaAprovacaoMcsq(null, "aprovada", null)).toHaveLength(1);
+  });
+  test("rejeitar exige a nota que diz o que corrigir", () => {
+    expect(
+      problemaAprovacaoMcsq("entregue", "rejeitada", "Falta a linha do pessoal nº 3")
+    ).toEqual([]);
+    expect(problemaAprovacaoMcsq("entregue", "rejeitada", "")).toHaveLength(1);
+    expect(problemaAprovacaoMcsq("entregue", "rejeitada", "   ")).toHaveLength(1);
+    expect(problemaAprovacaoMcsq("entregue", "rejeitada", null)).toHaveLength(1);
+  });
+  test("re-entrega só de um MCSQ rejeitado, numa ordem à espera de obra", () => {
+    expect(problemaReentregaMcsq("rejeitada", "aguarda_obra")).toEqual([]);
+    expect(problemaReentregaMcsq("entregue", "aguarda_obra")).toHaveLength(1);
+    expect(problemaReentregaMcsq("rascunho", "aguarda_obra")).toHaveLength(1);
+    expect(problemaReentregaMcsq("rejeitada", "com_obra")).toHaveLength(1);
+    expect(problemaReentregaMcsq("rejeitada", "recebida")).toHaveLength(1);
+  });
+  test("a obra só começa com o MCSQ aprovado (aguarda_obra -> com_obra)", () => {
+    expect(problemaTransicao("aguarda_obra", "com_obra", "OB-1", "aprovada")).toEqual([]);
+    expect(
+      problemaTransicao("aguarda_obra", "com_obra", "OB-1", "entregue").join(" ")
+    ).toContain("SEM decisão");
+    expect(
+      problemaTransicao("aguarda_obra", "com_obra", "OB-1", "rejeitada").join(" ")
+    ).toContain("rejeitada");
+    /* sem o estado do MCSQ conhecido, a regra não bloqueia aqui no
+       navegador (o servidor obriga com o valor real) */
+    expect(problemaTransicao("aguarda_obra", "com_obra", "OB-1", undefined)).toEqual([]);
+    /* a entrada directa com obra não exige aprovação (o MCSQ entrega-se depois) */
+    expect(problemaTransicao("recebida", "com_obra", "OB-2", "entregue")).toEqual([]);
   });
 });
 

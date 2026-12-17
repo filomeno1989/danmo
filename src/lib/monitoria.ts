@@ -78,7 +78,39 @@ export type Mcsq = {
   atualizado_em?: string;
 };
 
+/* ============ As decisões da CdM sobre o MCSQ (fase 3) ============ */
+
+export type DecisaoAprovacao = "entregue" | "aprovada" | "rejeitada";
+
+/** Uma decisão da CdM (ou a re-entrega nossa): a timeline da revisão,
+    imutável como o histórico de estados. */
+export type AprovacaoMcsq = {
+  id: number;
+  ordem_id: number;
+  mcsq_id: number;
+  decisao: DecisaoAprovacao;
+  nota?: string | null;
+  autor: string;
+  criado_em: string;
+};
+
 /* ============ Os 6 estados (a lista do painel) ============ */
+
+/** Cor do chip do estado do MCSQ (listas e visor da CdM). */
+export const COR_MCSQ: Record<EstadoMcsq, string> = {
+  rascunho: "bg-muted text-muted-foreground",
+  entregue: "bg-ambar-claro text-ambar-texto",
+  aprovada: "bg-sucesso-bg text-sucesso",
+  rejeitada: "bg-erro-bg text-erro"
+};
+
+/** Nome curto do estado do MCSQ (chips nas listas). */
+export const LABEL_MCSQ: Record<EstadoMcsq, string> = {
+  rascunho: "MCSQ em rascunho",
+  entregue: "MCSQ entregue à CdM",
+  aprovada: "MCSQ aprovado",
+  rejeitada: "MCSQ rejeitado"
+};
 
 export const ESTADOS: {
   id: EstadoOrdem;
@@ -265,11 +297,55 @@ export function problemaOrdem(o: {
   return problemas;
 }
 
-/** Validações dos dados extra que uma transição pode exigir. */
-export function problemaTransicao(para: EstadoOrdem, nObra?: string | null): string[] {
+/** Validações dos dados extra que uma transição pode exigir.
+    `estadoMcsq` só se passa quando é conhecido (o servidor obriga com
+    o valor real; sem valor, a regra não bloqueia aqui no navegador). */
+export function problemaTransicao(
+  de: EstadoOrdem,
+  para: EstadoOrdem,
+  nObra?: string | null,
+  estadoMcsq?: string | null
+): string[] {
   const problemas: string[] = [];
   if (para === "com_obra" && !String(nObra || "").trim()) {
     problemas.push("Indica o número de obra que a CdM atribuiu.");
+  }
+  /* Fase 3: a obra só começa com o MCSQ APROVADO pela CdM - é o
+     documento que autoriza o trabalho. */
+  if (de === "aguarda_obra" && para === "com_obra" && estadoMcsq && estadoMcsq !== "aprovada") {
+    problemas.push(
+      estadoMcsq === "entregue"
+        ? "O MCSQ está entregue mas ainda SEM decisão da CdM: a obra só começa com o MCSQ aprovado."
+        : `O MCSQ está ${estadoMcsq}: a obra só começa com o MCSQ aprovado pela CdM.`
+    );
+  }
+  return problemas;
+}
+
+/** A decisão da CdM sobre o MCSQ entregue (aprovar ou rejeitar). */
+export function problemaAprovacaoMcsq(
+  estadoMcsq: string | null,
+  decisao: "aprovada" | "rejeitada",
+  nota?: string | null
+): string[] {
+  const problemas: string[] = [];
+  if (estadoMcsq !== "entregue") {
+    problemas.push("Só um MCSQ entregue à CdM pode ser aprovado ou rejeitado.");
+  }
+  if (decisao === "rejeitada" && !String(nota || "").trim()) {
+    problemas.push("Escreve a nota de rejeição: diz o que a Danmo tem de corrigir.");
+  }
+  return problemas;
+}
+
+/** A re-entrega do MCSQ corrigido, depois de uma rejeição da CdM. */
+export function problemaReentregaMcsq(estadoMcsq: string | null, estadoOrdem: string): string[] {
+  const problemas: string[] = [];
+  if (estadoMcsq !== "rejeitada") {
+    problemas.push("Só um MCSQ rejeitado pela CdM volta a entregar-se.");
+  }
+  if (estadoOrdem !== "aguarda_obra") {
+    problemas.push("A ordem tem de estar à espera do nº de obra.");
   }
   return problemas;
 }

@@ -29,11 +29,15 @@ import {
   MAX_MATERIAIS_MCSQ,
   MAX_PESSOAL_MCSQ,
   normalizaMaquina,
+  problemaAprovacaoMcsq,
   problemaAvariaLinha,
   problemaDescricaoLinha,
   problemaMaterialLinha,
   problemaPessoalLinha,
+  problemaReentregaMcsq,
+  type AprovacaoMcsq,
   type AvariaMcsq,
+  type DecisaoAprovacao,
   type DescricaoMcsq,
   type MaterialMcsq,
   type Mcsq,
@@ -42,7 +46,7 @@ import {
   type TransicaoEstado
 } from "@/lib/monitoria";
 
-const PAGINAS_MONITORIA = ["monitoria", "monitoria.ordens"];
+const PAGINAS_MONITORIA = ["monitoria", "monitoria.ordens", "monitoria.cdm"];
 
 /** Texto do corpo: trim + limite, vazio vira null. */
 function texto(v: unknown, limite = 500): string | null {
@@ -65,6 +69,8 @@ type Corpo = {
   causa?: string;
   solucao?: string;
   consequencia?: string;
+  /* a decisão da CdM (fase 3) */
+  nota?: string;
 };
 
 export async function GET(req: NextRequest) {
@@ -95,7 +101,7 @@ export async function GET(req: NextRequest) {
 
     /* As sugestões vêm de TODAS as ordens (o sistema aprende com o
        histórico), mesmo antes de esta ordem ter linhas. */
-    const [mats, pessoaRows, descricoes, pessoal, materiais, avarias] = await Promise.all([
+    const [mats, pessoaRows, descricoes, pessoal, materiais, avarias, aprovacoes] = await Promise.all([
       queryTudo<Pick<MaterialMcsq, "descricao" | "codigo">>(
         "monitoria_mcsq_materiais",
         "select=descricao,codigo&order=id.desc"
@@ -127,7 +133,13 @@ export async function GET(req: NextRequest) {
             "monitoria_mcsq_avarias",
             `select=*&mcsq_id=eq.${mcsq.id}&order=id.asc`
           )
-        : Promise.resolve([] as AvariaMcsq[])
+        : Promise.resolve([] as AvariaMcsq[]),
+      /* A timeline das decisões da CdM (fase 3): entregas, aprovações
+         e rejeições, imutável. */
+      queryTudo<AprovacaoMcsq>(
+        "monitoria_mcsq_aprovacoes",
+        `select=*&ordem_id=eq.${ordemId}&order=criado_em.desc,id.desc`
+      )
     ]);
 
     const descUnicas: string[] = [];
@@ -162,6 +174,7 @@ export async function GET(req: NextRequest) {
       materiais,
       avarias,
       historico,
+      aprovacoes,
       equipamentos,
       sugestoes: {
         materiaisDescricao: descUnicas.slice(0, 60),
@@ -203,9 +216,84 @@ async function ordemDaLinha(
   return { ordem: await ordemViva(mcsq.ordem_id), mcsq };
 }
 
+/* ------------------------------------------------------------------
+ * Fase 3 - as decisões da CdM sobre o MCSQ e a re-entrega nossa.
+ *
+ * aprovada / rejeitada: só quem tem "mexer" na página Aprovações CdM
+ * (monitoria.cdm). entregar: a Danmo volta a entregar o MCSQ corrigido
+ * depois de uma rejeição. Cada decisão fica na timeline imutável
+ * (monitoria_mcsq_aprovacoes): quem decidiu, quando e a nota.
+ * ------------------------------------------------------------------ */
+async function decidirOuEntregar(corpo: Corpo, accao: string): Promise<NextResponse> {
+  const ordemId = Number(corpo.ordem_id);
+  if (!Number.isInteger(ordemId) || ordemId <= 0) {
+    return NextResponse.json({ ok: false, erro: "Ordem em falta." }, { status: 400 });
+  }
+  const eDecisao = accao === "aprovada" || accao === "rejeitada";
+  const sessao = await autorizadoMonitoria(
+    eDecisao ? "monitoria.cdm" : "monitoria.ordens",
+    "mexer"
+  );
+  if (eErro(sessao)) return sessao;
+  const autor = sessao.utilizador.nome;
+  const nota = texto(corpo.nota, 500);
+
+  try {
+    const ordem = await ordemViva(ordemId);
+    if (!ordem) {
+      return NextResponse.json({ ok: false, erro: "Ordem não encontrada." }, { status: 404 });
+    }
+    if (ordem.estado === "fechada") {
+      return NextResponse.json(
+        { ok: false, erro: "A ordem está fechada pela CdM: o MCSQ ficou selado (só leitura)." },
+        { status: 400 }
+      );
+    }
+    const mcsq = await mcsqDaOrdem(ordem.id);
+    const problemas = eDecisao
+      ? problemaAprovacaoMcsq(mcsq.estado, accao as "aprovada" | "rejeitada", nota)
+      : problemaReentregaMcsq(mcsq.estado, ordem.estado);
+    if (problemas.length) {
+      return NextResponse.json({ ok: false, erro: problemas.join(" ") }, { status: 400 });
+    }
+    const novoEstado: Mcsq["estado"] = eDecisao ? accao : "entregue";
+    await update<Mcsq>("monitoria_mcsq", `id=eq.${mcsq.id}`, {
+      estado: novoEstado,
+      atualizado_em: new Date().toISOString()
+    });
+    await insert<AprovacaoMcsq>("monitoria_mcsq_aprovacoes", {
+      ordem_id: ordem.id,
+      mcsq_id: mcsq.id,
+      decisao: (eDecisao ? accao : "entregue") as DecisaoAprovacao,
+      nota,
+      autor
+    });
+    return NextResponse.json({
+      ok: true,
+      mensagem:
+        accao === "aprovada"
+          ? "MCSQ aprovado: a obra já pode começar assim que a CdM der o nº de obra."
+          : accao === "rejeitada"
+            ? "MCSQ rejeitado: a nota fica no documento e a Danmo volta a entregar depois de corrigir."
+            : "MCSQ entregue de novo à CdM: à espera da decisão."
+    });
+  } catch (e) {
+    return erroBase(e, `monitoria mcsq ${accao}`);
+  }
+}
+
+
+
 export async function POST(req: NextRequest) {
   const corpo = (await req.json().catch(() => ({}))) as Corpo;
   const accao = String(corpo.action || "");
+
+  /* As decisões da CdM e a re-entrega (fase 3) correm à parte: têm os
+     seus próprios guards (monitoria.cdm decide; monitoria.ordens
+     re-entrega). */
+  if (accao === "aprovada" || accao === "rejeitada" || accao === "entregar") {
+    return await decidirOuEntregar(corpo, accao);
+  }
 
   const ACCOES = [
     "desc_add", "desc_edit", "desc_del",

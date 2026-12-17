@@ -197,11 +197,12 @@ export const MODULOS: Modulo[] = [
     icone: "ScanEye",
     // No ar (fase 1): o registo das ordens de serviço da CdM com o
     // histórico cronometrado por estado - quem tem a bola e desde
-    // quando. O MCSQ fiel ao papel, as aprovações dos dois lados e o
-    // link de transparência para a CdM seguem nas fases seguintes.
+    // quando. Fase 2 trouxe o MCSQ fiel ao papel; a fase 3 as
+    // aprovações da CdM; o link de transparência segue depois.
     fase: 0,
     sub: [
-      { label: "Ordens", href: "/monitoria/ordens", pagina: "monitoria.ordens" }
+      { label: "Ordens", href: "/monitoria/ordens", pagina: "monitoria.ordens" },
+      { label: "Aprovações CdM", href: "/monitoria/cdm", pagina: "monitoria.cdm" }
     ]
   },
   {

@@ -21,7 +21,9 @@ import type { ColaboradorLinha, Equipamento } from "@/lib/oficina";
 import { OrdemFormModal, CAMPO_CLASSE, CAMPO_AREA_CLASSE, formDe, formVazio, type FormOrdem } from "./ordem-form";
 import {
   COR_DIAS,
+  COR_MCSQ,
   ESTADOS,
+  LABEL_MCSQ,
   TRANSICOES,
   contarPorEstado,
   corDias,
@@ -33,7 +35,6 @@ import {
   problemaTransicao,
   textoDias,
   type EstadoOrdem,
-  type EstadoMcsq,
   type Mcsq,
   type Ordem,
   type TransicaoEstado
@@ -42,20 +43,6 @@ import {
 type Contagens = Record<EstadoOrdem, number>;
 
 type Detalhe = { ordem: Ordem; historico: TransicaoEstado[]; mcsq: Mcsq | null };
-
-const COR_MCSQ: Record<EstadoMcsq, string> = {
-  rascunho: "bg-muted text-muted-foreground",
-  entregue: "bg-ambar-claro text-ambar-texto",
-  aprovada: "bg-sucesso-bg text-sucesso",
-  rejeitada: "bg-erro-bg text-erro"
-};
-
-const LABEL_MCSQ: Record<EstadoMcsq, string> = {
-  rascunho: "MCSQ em rascunho",
-  entregue: "MCSQ entregue à CdM",
-  aprovada: "MCSQ aprovada",
-  rejeitada: "MCSQ rejeitada"
-};
 
 export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; podeApagar: boolean }) {
   const [ordens, setOrdens] = useState<Ordem[] | null>(null);
@@ -167,7 +154,7 @@ export function OrdensClient({ podeMexer, podeApagar }: { podeMexer: boolean; po
   async function transitar() {
     if (!modalTransitar) return;
     const { ordem: o, para } = modalTransitar;
-    const problemas = problemaTransicao(para, para === "com_obra" ? obraTransitar : o.n_obra_cdm);
+    const problemas = problemaTransicao(o.estado, para, para === "com_obra" ? obraTransitar : o.n_obra_cdm);
     if (problemas.length) {
       toast.error(problemas.join(" "));
       return;

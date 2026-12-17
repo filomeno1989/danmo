@@ -91,8 +91,51 @@ export type AprovacaoMcsq = {
   decisao: DecisaoAprovacao;
   nota?: string | null;
   autor: string;
+  /** O cargo da conta que decidiu (ex.: Superintendente de Mant. CDM). */
+  cargo?: string | null;
   criado_em: string;
 };
+
+/* ============ O pessoal da CdM (o cadastre, fase 3b) ============ */
+
+/** Uma pessoa do pessoal da Cornelder: o cadastre que serve o MCSQ
+    (sugestões do diário de pessoal) e o login (a caracha é o código
+    de registo; a conta nasce com o nome e o cargo da base). */
+export type PessoalCdM = {
+  id: number;
+  nome: string;
+  cargo: string;
+  caracha?: string | null;
+  area?: string | null;
+  contacto?: string | null;
+  active?: boolean | null;
+  criado_em?: string;
+  atualizado_em?: string;
+};
+
+/** Os níveis que a casa usa (o datalist sugere; escrever por cima vale). */
+export const CARGOS_CDM = [
+  "Estagiário",
+  "Assistente",
+  "Técnico de Manutenção",
+  "Coordenador",
+  "Superintendente de Manutenção",
+  "Chefe de Manutenção",
+  "Gestor",
+  "Director"
+];
+
+/** Validação de uma linha do pessoal da CdM (nome e cargo obrigatórios). */
+export function problemaPessoalCdM(p: { nome?: string | null; cargo?: string | null }): string[] {
+  const problemas: string[] = [];
+  if (!String(p.nome || "").trim()) {
+    problemas.push("Escreve o nome completo da pessoa.");
+  }
+  if (!String(p.cargo || "").trim()) {
+    problemas.push("Escreve o cargo (Estagiário, Técnico, Coordenador, Gestor…).");
+  }
+  return problemas;
+}
 
 /* ============ Os 6 estados (a lista do painel) ============ */
 

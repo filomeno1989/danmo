@@ -42,6 +42,7 @@ import {
   type MaterialMcsq,
   type Mcsq,
   type Ordem,
+  type PessoalCdM,
   type PessoalMcsq,
   type TransicaoEstado
 } from "@/lib/monitoria";
@@ -101,7 +102,7 @@ export async function GET(req: NextRequest) {
 
     /* As sugestões vêm de TODAS as ordens (o sistema aprende com o
        histórico), mesmo antes de esta ordem ter linhas. */
-    const [mats, pessoaRows, descricoes, pessoal, materiais, avarias, aprovacoes] = await Promise.all([
+    const [mats, pessoaRows, descricoes, pessoal, materiais, avarias, aprovacoes, cdmPessoal] = await Promise.all([
       queryTudo<Pick<MaterialMcsq, "descricao" | "codigo">>(
         "monitoria_mcsq_materiais",
         "select=descricao,codigo&order=id.desc"
@@ -139,7 +140,10 @@ export async function GET(req: NextRequest) {
       queryTudo<AprovacaoMcsq>(
         "monitoria_mcsq_aprovacoes",
         `select=*&ordem_id=eq.${ordemId}&order=criado_em.desc,id.desc`
-      )
+      ),
+      /* O cadastre do pessoal da CdM (fase 3b): entra nas sugestões do
+         diário de pessoal com a empresa "Cornelder". */
+      queryTudo<PessoalCdM>("cdm_pessoal", "select=*&active=eq.true&order=nome.asc")
     ]);
 
     const descUnicas: string[] = [];
@@ -162,6 +166,18 @@ export async function GET(req: NextRequest) {
         nome: String(p.nome || "").trim(),
         caracha: String(p.caracha || "").trim(),
         empresa: String(p.empresa || "").trim()
+      });
+    }
+    /* O pessoal da CdM entra depois do aprendizado local: escolher o
+       nome traz a caracha e a empresa "Cornelder" postas sozinhas. */
+    for (const c of cdmPessoal) {
+      const chave = normalizaMaquina(c.nome);
+      if (!chave || vistos.has(chave)) continue;
+      vistos.add(chave);
+      pessoalConhecido.push({
+        nome: String(c.nome || "").trim(),
+        caracha: String(c.caracha || "").trim(),
+        empresa: "Cornelder"
       });
     }
 
@@ -266,7 +282,9 @@ async function decidirOuEntregar(corpo: Corpo, accao: string): Promise<NextRespo
       mcsq_id: mcsq.id,
       decisao: (eDecisao ? accao : "entregue") as DecisaoAprovacao,
       nota,
-      autor
+      autor,
+      /* O cargo da CONTA que decidiu (a base da cadeia por ordem). */
+      cargo: sessao.utilizador.cargo || null
     });
     return NextResponse.json({
       ok: true,

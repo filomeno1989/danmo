@@ -598,7 +598,8 @@ export async function POST(req: NextRequest) {
           mcsq_id: mcsqLinhas[0].id,
           decisao: "entregue",
           nota: texto(corpo.nota),
-          autor
+          autor,
+          cargo: sessao.utilizador.cargo || null
         });
       }
     }

@@ -36,11 +36,13 @@ import {
   problemaDescricaoLinha,
   problemaMaterialLinha,
   problemaOrdem,
+  problemaPessoalCdM,
   problemaPessoalLinha,
   problemaReentregaMcsq,
   problemaTransicao,
   podeTransitar,
   textoDias,
+  CARGOS_CDM,
   type EstadoOrdem,
   type Ordem
 } from "@/lib/monitoria";
@@ -262,6 +264,22 @@ describe("fase 3: as aprovações da CdM", () => {
     expect(problemaTransicao("aguarda_obra", "com_obra", "OB-1", undefined)).toEqual([]);
     /* a entrada directa com obra não exige aprovação (o MCSQ entrega-se depois) */
     expect(problemaTransicao("recebida", "com_obra", "OB-2", "entregue")).toEqual([]);
+  });
+});
+
+/* ============ fase 3b: o pessoal da CdM (o cadastre) ============ */
+
+describe("fase 3b: o pessoal da CdM (o cadastre)", () => {
+  test("nome e cargo são obrigatórios na linha do cadastre", () => {
+    expect(problemaPessoalCdM({ nome: "Carlos Muita", cargo: "Superintendente de Manutenção" })).toEqual([]);
+    expect(problemaPessoalCdM({ nome: "", cargo: "Gestor" })).toHaveLength(1);
+    expect(problemaPessoalCdM({ nome: "Carlos Muita", cargo: "" })).toHaveLength(1);
+    expect(problemaPessoalCdM({ nome: "   ", cargo: null })).toHaveLength(2);
+  });
+  test("os níveis sugeridos estão no datalist (a caracha é o código de login)", () => {
+    expect(CARGOS_CDM).toContain("Estagiário");
+    expect(CARGOS_CDM).toContain("Superintendente de Manutenção");
+    expect(CARGOS_CDM).toContain("Chefe de Manutenção");
   });
 });
 

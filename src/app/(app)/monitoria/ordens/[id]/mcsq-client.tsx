@@ -1077,7 +1077,10 @@ export function McsqClient({
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-1.5">
                       <Etiqueta cor={COR_DECISAO[a.decisao]}>{LABEL_DECISAO[a.decisao]}</Etiqueta>
-                      <span className="text-xs text-muted-foreground">por {a.autor}</span>
+                      <span className="text-xs text-muted-foreground">
+                        por {a.autor}
+                        {a.cargo ? ` · ${a.cargo}` : ""}
+                      </span>
                     </p>
                     {a.nota && (
                       <p className="mt-0.5 text-xs text-muted-foreground">Nota: {a.nota}</p>

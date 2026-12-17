@@ -34,12 +34,13 @@ type RespostaLista = {
   mcsqEstados?: { ordem_id: number; estado: EstadoMcsq }[];
 };
 
-type FiltroCdM = "espera" | "aprovados" | "rejeitados" | "todos";
+type FiltroCdM = "espera" | "aprovados" | "rejeitados" | "rascunhos" | "todos";
 
 const CHIPS: { id: FiltroCdM; label: string }[] = [
   { id: "espera", label: "À espera de decisão" },
   { id: "aprovados", label: "Aprovados" },
   { id: "rejeitados", label: "Rejeitados" },
+  { id: "rascunhos", label: "Rascunhos (Danmo)" },
   { id: "todos", label: "Todas as ordens" }
 ];
 
@@ -77,6 +78,7 @@ export function CdmClient() {
       espera: por("entregue"),
       aprovados: por("aprovada"),
       rejeitados: por("rejeitada"),
+      rascunhos: por("rascunho"),
       todos: lista.length
     };
   }, [ordens, estados]);
@@ -86,6 +88,7 @@ export function CdmClient() {
       if (filtro === "espera") return estados[o.id] === "entregue";
       if (filtro === "aprovados") return estados[o.id] === "aprovada";
       if (filtro === "rejeitados") return estados[o.id] === "rejeitada";
+      if (filtro === "rascunhos") return estados[o.id] === "rascunho";
       return true;
     });
     const t = semAcentos(busca.trim());

@@ -110,8 +110,8 @@ describe("pode(): as 3 marcas", () => {
 });
 
 describe("PAGINAS: o mapa das páginas atribuíveis", () => {
-  test("são as 56 páginas reais dos 10 módulos no ar (18 + 6 da Faturação + 3 do RH + 4 da Aquisição + 4 das Férias + 7 do HST + 8 da Ferramentaria + 3 do DT + 3 da Monitoria), com as Escalas ocultas fora da matriz", () => {
-    expect(PAGINAS.length).toBe(56);
+  test("são as 57 páginas reais dos 10 módulos no ar (18 + 6 da Faturação + 3 do RH + 4 da Aquisição + 4 das Férias + 7 do HST + 8 da Ferramentaria + 3 do DT + 4 da Monitoria), com as Escalas ocultas fora da matriz", () => {
+    expect(PAGINAS.length).toBe(57);
     const modulos = new Set(PAGINAS.map((p) => p.modulo));
     expect([...modulos].sort()).toEqual([
       "admin",
@@ -131,28 +131,35 @@ describe("PAGINAS: o mapa das páginas atribuíveis", () => {
     expect(labelPagina("escalas.mensal")).toBe("escalas.mensal");
     expect(labelPagina("escalas.configuracoes")).toBe("escalas.configuracoes");
   });
-  test("a Monitoria CdM entra na matriz com Ordens, Aprovações da CdM e Pessoal CdM", () => {
+  test("a Monitoria CdM entra na matriz com o Painel, Ordens, Aprovações da CdM e Pessoal CdM", () => {
     const mon = PAGINAS.filter((p) => p.pagina.startsWith("monitoria"));
-    expect(mon.length).toBe(3);
+    expect(mon.length).toBe(4);
     expect(mon[0]).toEqual({
+      pagina: "monitoria.painel",
+      label: "Painel (Transparência)",
+      modulo: "monitoria",
+      href: "/monitoria/painel"
+    });
+    expect(mon[1]).toEqual({
       pagina: "monitoria.ordens",
       label: "Ordens",
       modulo: "monitoria",
       href: "/monitoria/ordens"
     });
-    expect(mon[1]).toEqual({
+    expect(mon[2]).toEqual({
       pagina: "monitoria.cdm",
       label: "Aprovações CdM",
       modulo: "monitoria",
       href: "/monitoria/cdm"
     });
-    expect(mon[2]).toEqual({
+    expect(mon[3]).toEqual({
       pagina: "monitoria.pessoal",
       label: "Pessoal CdM",
       modulo: "monitoria",
       href: "/monitoria/pessoal-cdm"
     });
     // "Ordens" sozinho não diz nada na matriz: labelPagina junta o módulo.
+    expect(labelPagina("monitoria.painel")).toBe("Painel (Transparência) (Monitoria CdM)");
     expect(labelPagina("monitoria.ordens")).toBe("Ordens (Monitoria CdM)");
     expect(labelPagina("monitoria.cdm")).toBe("Aprovações CdM (Monitoria CdM)");
     expect(labelPagina("monitoria.pessoal")).toBe("Pessoal CdM (Monitoria CdM)");

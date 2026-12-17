@@ -199,9 +199,12 @@ export const MODULOS: Modulo[] = [
     // histórico cronometrado por estado - quem tem a bola e desde
     // quando. Fase 2 trouxe o MCSQ fiel ao papel; a fase 3 as
     // aprovações da CdM e o cadastre do pessoal da Cornelder (que
-    // serve o MCSQ e o login); o link de transparência segue depois.
+    // serve o MCSQ e o login); a fase 4 o Painel de Transparência com
+    // os KPIs das duas direções e o link público, só de leitura, que
+    // a gerência da CdM abre sem login.
     fase: 0,
     sub: [
+      { label: "Painel (Transparência)", href: "/monitoria/painel", pagina: "monitoria.painel" },
       { label: "Ordens", href: "/monitoria/ordens", pagina: "monitoria.ordens" },
       { label: "Aprovações CdM", href: "/monitoria/cdm", pagina: "monitoria.cdm" },
       { label: "Pessoal CdM", href: "/monitoria/pessoal-cdm", pagina: "monitoria.pessoal" }

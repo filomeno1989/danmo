@@ -22,12 +22,13 @@
  */
 
 import { NextResponse, NextRequest } from "next/server";
-import { insert, queryTudo } from "@/lib/supabase";
+import { del, insert, queryTudo } from "@/lib/supabase";
 import { autorizado, autorizadoEmAlguma, eErro, erroBase } from "@/lib/guarda-api";
 import {
   validarDocEntrada,
   numeroDuplicado,
   assinaturaCriacao,
+  mensagemErroItens,
   hojeISO,
   type DocFaturacao,
   type ClienteFat,
@@ -236,10 +237,18 @@ export async function POST(req: NextRequest) {
     const doc = criados[0];
 
     if (dados.itens.length) {
-      await insert(
-        "documento_itens",
-        dados.itens.map((it) => ({ ...it, documento_id: doc.id }))
-      );
+      try {
+        await insert(
+          "documento_itens",
+          dados.itens.map((it) => ({ ...it, documento_id: doc.id }))
+        );
+      } catch (e) {
+        // As linhas falharam (ex.: regra antiga do item_tipo na base).
+        // Não deixamos o documento a meio na base: cabeçalho sem linhas
+        // era pior - parecia gravado e vinha vazio nas listas.
+        await del("documentos", doc.id).catch(() => {});
+        throw new Error(mensagemErroItens(e) || (e as Error).message);
+      }
     }
 
     return NextResponse.json({ ok: true, id: doc.id, numero: doc.numero });

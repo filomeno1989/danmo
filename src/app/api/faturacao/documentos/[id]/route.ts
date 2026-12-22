@@ -18,6 +18,7 @@ import {
   validarDocEntrada,
   numeroDuplicado,
   assinaturaEdicao,
+  mensagemErroItens,
   type DocFaturacao,
   type ItemFaturacao,
   type TecnicoFat
@@ -128,12 +129,29 @@ export async function PATCH(req: NextRequest, ctx: Contexto) {
     // cada um lia a mesma lista, apagava e inseria, e o documento ficava
     // com linhas DUPLICADAS - foi o que aconteceu à cotação 008/26
     // (2 linhas iguais, ordem 0, e o total do cabeçalho a contar uma só).
+    // As antigas ficam guardadas em memória: se a reinserção falhar
+    // (ex.: regra antiga do item_tipo na base), o documento não pode
+    // ficar SEM linhas - restaura-se o que estava antes do PATCH.
+    const antigas = await queryTudo<ItemFaturacao>(
+      "documento_itens",
+      `select=*&documento_id=eq.${docId}&order=ordem.asc`
+    );
     await delFiltro("documento_itens", `documento_id=eq.${docId}`);
     if (dados.itens.length) {
-      await insert(
-        "documento_itens",
-        dados.itens.map((it) => ({ ...it, documento_id: docId }))
-      );
+      try {
+        await insert(
+          "documento_itens",
+          dados.itens.map((it) => ({ ...it, documento_id: docId }))
+        );
+      } catch (e) {
+        if (antigas.length) {
+          await insert(
+            "documento_itens",
+            antigas.map(({ id: _id, ...resto }) => ({ ...resto, documento_id: docId }))
+          ).catch(() => {});
+        }
+        throw new Error(mensagemErroItens(e) || (e as Error).message);
+      }
     }
 
     return NextResponse.json({ ok: true, id: docId, numero: dados.numero });

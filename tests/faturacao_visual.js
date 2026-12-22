@@ -278,22 +278,22 @@ const docPorId = (id) =>
     ok("Menu: grupo Faturação presente", (await grupoFat.count()) > 0);
     await grupoFat.click();
     await pg.waitForTimeout(300);
-    ok("Menu: Painel da Faturação listado", (await pg.locator('nav ' + 'a' + '[href="/faturacao"]').count()) === 1);
-    ok("Menu: Novo Documento listado", (await pg.locator('nav ' + 'a' + '[href="/faturacao/editor"]').count()) === 1);
-    ok("Menu: Tarifas listadas", (await pg.locator('nav ' + 'a' + '[href="/faturacao/tarifas"]').count()) === 1);
+    ok("Menu: Painel da Faturação listado", (await pg.locator('nav ' + 'a' + 'ref="/faturacao"]').count()) === 1);
+    ok("Menu: Novo Documento listado", (await pg.locator('nav ' + 'a' + 'ref="/faturacao/editor"]').count()) === 1);
+    ok("Menu: Tarifas listadas", (await pg.locator('nav ' + 'a' + 'ref="/faturacao/tarifas"]').count()) === 1);
     /* Abrir um grupo por migrar: os itens ficam como cartaz (admin entra) */
     const grupoRH = pg.locator('nav button:has-text("Recursos Humanos")').first();
     if ((await grupoRH.count()) > 0) {
       await grupoRH.click();
       await pg.waitForTimeout(300);
     }
-    ok("Menu: Quadro de Pessoal listado como página real", (await pg.locator('nav ' + 'a' + '[href="/rh/quadro"]').count()) === 1);
+    ok("Menu: Quadro de Pessoal listado como página real", (await pg.locator('nav ' + 'a' + 'ref="/rh/quadro"]').count()) === 1);
     const grupoAval = pg.locator('nav button:has-text("Avaliação de Desempenho")').first();
     if ((await grupoAval.count()) > 0) {
       await grupoAval.click();
       await pg.waitForTimeout(300);
     }
-    const linksMigracao = await pg.locator('nav ' + 'a' + '[href*="em-migracao"]').count();
+    const linksMigracao = await pg.locator('nav ' + 'a' + 'ref*="em-migracao"]').count();
     ok("Menu: grupos por migrar ficam como cartaz para o admin (Avaliação...)", linksMigracao >= 1);
   }
 
@@ -304,7 +304,7 @@ const docPorId = (id) =>
   ok("Painel: titulo Faturação", html.includes("Cotações e Faturas"));
   ok("Painel: linha da cotação 008/2026", html.includes("008/2026"));
   ok("Painel: linha da fatura 011/2026", html.includes("011/2026"));
-  ok("Painel: botão Novo Documento", (await pg.locator('a' + '[href="/faturacao/editor"]').count()) >= 1);
+  ok("Painel: botão Novo Documento", (await pg.locator('a' + 'ref="/faturacao/editor"]').count()) >= 1);
   ok("Painel: filtro por tipo presente", (await pg.locator('select[aria-label="Filtrar por tipo"]').count()) === 1);
   ok("Painel: acção Gerar Fatura na cotação", (await pg.locator('button[title*="Gerar Fatura"]').count()) >= 1);
 
@@ -612,6 +612,20 @@ const docPorId = (id) =>
      mais alto tem de continuar de uma linha (uma 2a linha daria ~36px). */
   const alturasTh = await pg.locator(".items-table thead th").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
   ok("Impressão: cabeçalho dos itens numa linha só (Val. Unit. não quebra)", alturasTh.length > 0 && Math.max(...alturasTh) < 32, `(alturas ${alturasTh.join("/")}px)`);
+  /* Documento principal compacto (pedido do Filomeno, 12/2026): as linhas
+     da tabela fecharam de espaço (6px -> 4px), as secções aproximaram e o
+     cabeçalho baixou (logos 42px, título 15pt) - mais linhas por página,
+     sem desperdiçar folha, na mesma linha do que já se fez no Anexo.
+     Mede-se no doc-1: o doc-3 (em cima) só tem linha Do cliente, que não
+     entra na tabela principal - o tbody fica vazio e sem td. */
+  await pg.goto(`${BASE}/imprimir/faturacao/doc-1`, { waitUntil: "domcontentloaded" });
+  await pg.waitForTimeout(600);
+  const padLinha = await pg.locator(".items-table td").first().evaluate((el) => getComputedStyle(el).paddingBottom);
+  ok("Impressão: linhas da tabela principal compactas (4px)", padLinha === "4px", padLinha);
+  const alturaLinha = await pg.locator(".items-table tbody tr").first().evaluate((el) => el.getBoundingClientRect().height);
+  ok("Impressão: altura da linha da tabela encurtada (<= 30px; era ~32px)", alturaLinha > 0 && alturaLinha <= 30, `(${Math.round(alturaLinha)}px)`);
+  const tamTitulo = await pg.locator(".doc-type-label").first().evaluate((el) => getComputedStyle(el).fontSize);
+  ok("Impressão: título do documento mais contido (15pt = 20px)", tamTitulo === "20px", tamTitulo);
   await pg.emulateMedia({ media: "screen" });
 
   await pg.goto(`${BASE}/imprimir/faturacao/doc-2?modo=anexo`, { waitUntil: "domcontentloaded" });

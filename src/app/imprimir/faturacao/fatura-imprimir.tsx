@@ -554,22 +554,27 @@ body { background: #1a1a2e; }
 .doc-wrap { max-width: 820px; margin: 0 auto; background: white; border-radius: 4px; box-shadow: 0 8px 40px rgba(0,0,0,0.5); overflow: hidden; }
 .doc-page { font-family: "Times New Roman", Times, serif; font-size: 11pt; color: #1a1a1a; box-sizing: border-box; }
 
-.doc-header { padding: 12mm 18mm 4mm 18mm; }
-.doc-header-inner { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4mm; }
-.logo-danmo, .logo-mmm { height: 48px; width: auto; object-fit: contain; }
+/* Documento principal compacto (pedido do Filomeno, 12/2026): as linhas da
+   tabela fecharam de espaço (6px -> 4px), as secções aproximaram e o
+   cabeçalho/rodapé baixaram (logos 42px, título 15pt) - mais linhas por
+   página, sem desperdiçar folha, na mesma linha do que já se fez no Anexo
+   (.anexo em baixo, ainda mais justo). */
+.doc-header { padding: 9mm 18mm 3mm 18mm; }
+.doc-header-inner { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 3mm; }
+.logo-danmo, .logo-mmm { height: 42px; width: auto; object-fit: contain; }
 .doc-title-bar { display: flex; justify-content: space-between; align-items: center; border-top: 3px solid #0a1628; border-bottom: 1px solid #0a1628; padding: 5px 0; }
-.doc-type-label { font-size: 17pt; font-weight: bold; color: #f59e0b; letter-spacing: 2px; text-transform: uppercase; }
+.doc-type-label { font-size: 15pt; font-weight: bold; color: #f59e0b; letter-spacing: 2px; text-transform: uppercase; }
 .doc-number-date { text-align: right; }
-.doc-number { font-size: 15pt; font-weight: bold; color: #0a1628; }
+.doc-number { font-size: 13.5pt; font-weight: bold; color: #0a1628; }
 .doc-date { font-size: 9.5pt; color: #555; margin-top: 2px; }
 
-.doc-body { padding: 5mm 18mm 0 18mm; }
-.doc-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; margin-bottom: 4mm; }
+.doc-body { padding: 4mm 18mm 0 18mm; }
+.doc-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; margin-bottom: 3mm; }
 .party-label { font-size: 8pt; letter-spacing: 2px; text-transform: uppercase; color: #888; margin-bottom: 3px; }
 .party-name { font-size: 11.5pt; font-weight: bold; color: #0a1628; margin-bottom: 3px; }
-.party-detail { font-size: 9.5pt; color: #333; line-height: 1.6; }
+.party-detail { font-size: 9.5pt; color: #333; line-height: 1.45; }
 
-.doc-assunto { background: #f8f8f8; border-left: 4px solid #f59e0b; padding: 7px 11px; margin-bottom: 4mm; font-size: 9.5pt; color: #222; line-height: 1.6; border-radius: 0 3px 3px 0; page-break-inside: avoid; break-inside: avoid; }
+.doc-assunto { background: #f8f8f8; border-left: 4px solid #f59e0b; padding: 6px 10px; margin-bottom: 3mm; font-size: 9.5pt; color: #222; line-height: 1.5; border-radius: 0 3px 3px 0; page-break-inside: avoid; break-inside: avoid; }
 .doc-assunto strong { color: #0a1628; }
 .doc-assunto p { margin: 0 0 4px 0; }
 .doc-assunto ul, .doc-assunto ol { margin: 4px 0; padding-left: 22px; }
@@ -578,9 +583,9 @@ body { background: #1a1a2e; }
 
 .items-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
 .items-table thead { display: table-header-group; }
-.items-table th { background: #0a1628; color: white; padding: 6px 8px; text-align: left; font-size: 8.5pt; letter-spacing: 0.5px; text-transform: uppercase; white-space: nowrap; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.items-table th { background: #0a1628; color: white; padding: 5px 8px; text-align: left; font-size: 8.5pt; letter-spacing: 0.5px; text-transform: uppercase; white-space: nowrap; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .items-table th.r { text-align: right; }
-.items-table td { padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+.items-table td { padding: 4px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
 .items-table td.r { text-align: right; }
 .items-table td.b { font-weight: bold; }
 .items-table tr:nth-child(even) td { background: #f9fafb; }
@@ -601,32 +606,32 @@ body { background: #1a1a2e; }
 .anexo-page .assinatura-data { margin-bottom: 8mm; }
 
 .nota-cliente-area { padding: 0 18mm; page-break-inside: avoid; break-inside: avoid; }
-.nota-cliente { font-size: 9pt; color: #7c5a03; background: #fffbeb; border: 1px solid #f3e3bb; border-left: 4px solid #f59e0b; border-radius: 0 3px 3px 0; padding: 7px 11px; margin: 3mm 0; line-height: 1.5; }
+.nota-cliente { font-size: 9pt; color: #7c5a03; background: #fffbeb; border: 1px solid #f3e3bb; border-left: 4px solid #f59e0b; border-radius: 0 3px 3px 0; padding: 7px 11px; margin: 2.5mm 0; line-height: 1.5; }
 
 .doc-totais-area { padding: 0 18mm; page-break-inside: avoid; break-inside: avoid; }
-.doc-totais-wrap { display: flex; justify-content: flex-end; margin-top: 3mm; margin-bottom: 3mm; }
+.doc-totais-wrap { display: flex; justify-content: flex-end; margin-top: 2.5mm; margin-bottom: 2.5mm; }
 .totais-block { width: 270px; }
-.total-linha { display: flex; justify-content: space-between; padding: 4px 0; font-size: 10pt; border-bottom: 1px solid #f0f0f0; }
+.total-linha { display: flex; justify-content: space-between; padding: 3px 0; font-size: 9.5pt; border-bottom: 1px solid #f0f0f0; }
 .total-linha .lbl { color: #555; }
 .total-linha .val { font-weight: bold; }
 .total-linha.desconto .lbl, .total-linha.desconto .val { color: #c00; }
 .total-linha.nota-iva .val { color: #b45309; font-style: italic; }
-.total-linha.final { font-size: 13pt; font-weight: bold; color: #0a1628; border-top: 2px solid #0a1628; border-bottom: 2px solid #0a1628; padding: 5px 0; margin-top: 3px; }
+.total-linha.final { font-size: 12pt; font-weight: bold; color: #0a1628; border-top: 2px solid #0a1628; border-bottom: 2px solid #0a1628; padding: 4px 0; margin-top: 3px; }
 .equiv-line { font-size: 8.5pt; color: #777; text-align: right; margin-top: 3px; font-style: italic; padding: 0 18mm; }
 
 .extenso-area { padding: 0 18mm; page-break-inside: avoid; break-inside: avoid; }
-.extenso-block { font-size: 9.5pt; font-style: italic; color: #444; padding: 6px 10px; background: #f8f8f8; border: 1px solid #e5e7eb; border-radius: 3px; margin-bottom: 4mm; line-height: 1.5; }
+.extenso-block { font-size: 9.5pt; font-style: italic; color: #444; padding: 5px 10px; background: #f8f8f8; border: 1px solid #e5e7eb; border-radius: 3px; margin-bottom: 3mm; line-height: 1.45; }
 
 .assinatura-area { padding: 0 18mm; page-break-inside: avoid; break-inside: avoid; }
-.assinatura-wrap { display: flex; justify-content: center; margin-top: 6mm; margin-bottom: 4mm; }
+.assinatura-wrap { display: flex; justify-content: center; margin-top: 4mm; margin-bottom: 2mm; }
 .assinatura-inner { text-align: center; width: 260px; }
-.assinatura-data { font-size: 10pt; color: #333; margin-bottom: 10mm; }
+.assinatura-data { font-size: 10pt; color: #333; margin-bottom: 8mm; }
 .assinatura-linha { border-top: 1px solid #000; padding-top: 6px; }
 .assinatura-nome { font-size: 11pt; font-weight: bold; color: #0a1628; }
 .assinatura-cargo { font-size: 9.5pt; color: #555; margin-top: 2px; font-style: italic; }
 
-.doc-footer { padding: 3mm 18mm 10mm 18mm; border-top: 1px solid #ddd; display: flex; justify-content: space-between; align-items: flex-end; margin-top: 6mm; }
-.footer-codigo { font-size: 7pt; color: #555; line-height: 1.6; max-width: 310px; }
+.doc-footer { padding: 3mm 18mm 8mm 18mm; border-top: 1px solid #ddd; display: flex; justify-content: space-between; align-items: flex-end; margin-top: 3mm; }
+.footer-codigo { font-size: 7pt; color: #555; line-height: 1.5; max-width: 310px; }
 .footer-codigo b { color: #000; }
 .logo-mesquita { height: 32px; width: auto; object-fit: contain; }
 

@@ -591,6 +591,25 @@ export function assinaturaEdicao(
 }
 
 /**
+ * Mensagem clara quando a base de dados ainda tem a regra antiga que
+ * recusa linhas de material em documento_itens (erro visto no ecrã:
+ * "new row for relation documento_itens violates check constraint
+ * documento_itens_item_tipo_check"). Recebe o erro cru e devolve a
+ * mensagem para o utilizador; string vazia quando o erro é outro.
+ */
+export function mensagemErroItens(e: unknown): string {
+  const msg = String((e as Error)?.message || e || "");
+  if (/documento_itens_item_tipo_check/i.test(msg)) {
+    return (
+      "A base de dados ainda tem a regra antiga que não aceita linhas de material. " +
+      "Abre o Supabase > SQL Editor, cola o ficheiro sql/fase12-documento-itens-materiais.sql " +
+      "(está no repositório) e clica RUN. Depois tenta gravar de novo."
+    );
+  }
+  return "";
+}
+
+/**
  * Valida e normaliza um documento recebido do navegador:
  * recalcula TODOS os valores (o navegador nunca manda totais), limpa
  * o HTML da descrição e resolve o nome do técnico no servidor.

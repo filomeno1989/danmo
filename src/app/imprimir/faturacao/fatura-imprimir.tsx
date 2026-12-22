@@ -304,7 +304,7 @@ export function FaturaImprimir({ docId, anexo }: { docId: string; anexo: boolean
                   {itensCliente.length > 0 && (
                     <div className="nota-cliente-area">
                       <div className="nota-cliente">
-                        <strong>Material fornecido pelo cliente (não faturado):</strong>{" "}
+                        <strong>Material fornecido pela {escaparHTML(doc.cliente_nome || "cliente")} ({doc.tipo === "fatura" ? "não faturado" : "não cotado"}):</strong>{" "}
                         {itensCliente.map((i) => `${i.descricao || "-"} (${i.qtd} ${i.unidade})`).join("; ")}.{" "}
                         Detalhe no Anexo de Material anexo a este documento.
                       </div>
@@ -408,6 +408,9 @@ function PapelAnexo({ doc, itensCliente }: { doc: DocFaturacao; itensCliente: It
           <span className="preview-title">
             Anexo de Material · {doc.tipo === "fatura" ? "Fatura" : "Cotação"} Nº {doc.numero}
           </span>
+          <a className="btn-back" href={`/imprimir/faturacao/${doc.id}`} target="_blank" rel="noreferrer">
+            Abrir o documento principal
+          </a>
         </div>
         <button className="btn-print" onClick={() => window.print()}>
           <Printer className="inline size-4" aria-hidden /> Imprimir / Guardar PDF
@@ -415,7 +418,7 @@ function PapelAnexo({ doc, itensCliente }: { doc: DocFaturacao; itensCliente: It
       </div>
 
       <div className="doc-wrap">
-        <div className="doc-page">
+        <div className="doc-page anexo-page">
           <div className="doc-header" ref={cabRef}>
             <div className="doc-header-inner">
               <img src={LOGO_DANMO} className="logo-danmo" alt="Danmo SS" />
@@ -461,9 +464,11 @@ function PapelAnexo({ doc, itensCliente }: { doc: DocFaturacao; itensCliente: It
                     </div>
 
                     <div className="doc-assunto">
-                      <strong>Material previsto para a reparação, fornecido pelo cliente.</strong>
+                      <strong>
+                        Material previsto para a reparação, fornecido pela {escaparHTML(doc.cliente_nome || "cliente")}.
+                      </strong>
                       <br />
-                      Os itens abaixo NÃO estão faturados pela Danmo e não entram no total do
+                      Os itens abaixo não estão faturados pela Danmo e não entram no total do
                       documento. Servem de controlo e acompanhamento da obra.
                     </div>
 
@@ -472,14 +477,13 @@ function PapelAnexo({ doc, itensCliente }: { doc: DocFaturacao; itensCliente: It
                         Este documento não tem material do cliente marcado.
                       </p>
                     ) : (
-                      <table className="items-table">
+                      <table className="items-table anexo">
                         <thead>
                           <tr>
                             <th style={{ width: 30 }}>Nº</th>
                             <th>Descrição do material</th>
-                            <th className="r" style={{ width: 60 }}>Qtd</th>
-                            <th className="r" style={{ width: 80 }}>Unidade</th>
-                            <th className="r" style={{ width: 120 }}>Observações</th>
+                            <th className="r" style={{ width: 70 }}>Qtd</th>
+                            <th className="r" style={{ width: 90 }}>Unidade</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -489,7 +493,6 @@ function PapelAnexo({ doc, itensCliente }: { doc: DocFaturacao; itensCliente: It
                               <td>{escaparHTML(i.descricao || "-")}</td>
                               <td className="r">{i.qtd}</td>
                               <td className="r">{escaparHTML(i.unidade)}</td>
-                              <td className="r">Fornecido pelo cliente</td>
                             </tr>
                           ))}
                         </tbody>
@@ -582,6 +585,20 @@ body { background: #1a1a2e; }
 .items-table td.b { font-weight: bold; }
 .items-table tr:nth-child(even) td { background: #f9fafb; }
 .items-table tr { page-break-inside: avoid; break-inside: avoid; }
+
+/* Anexo compacto (pedido do Filomeno: com 11 linhas a folha saltava para
+   a página 2 com espaço desperdiçado). A coluna das observações saiu (era
+   "Fornecido pelo cliente" repetido em todas as linhas - informação
+   duplicada) e o espaçamento das linhas e dos blocos fechou: a lista
+   inteira e a assinatura cabem numa página só. */
+.items-table.anexo { font-size: 9pt; }
+.items-table.anexo th { padding: 5px 8px; }
+.items-table.anexo td { padding: 2.5px 8px; }
+.anexo-page .doc-body { padding-top: 3mm; }
+.anexo-page .doc-parties { margin-bottom: 3mm; }
+.anexo-page .doc-assunto { padding: 5px 10px; margin-bottom: 3mm; line-height: 1.45; }
+.anexo-page .assinatura-wrap { margin-top: 4mm; margin-bottom: 2mm; }
+.anexo-page .assinatura-data { margin-bottom: 8mm; }
 
 .nota-cliente-area { padding: 0 18mm; page-break-inside: avoid; break-inside: avoid; }
 .nota-cliente { font-size: 9pt; color: #7c5a03; background: #fffbeb; border: 1px solid #f3e3bb; border-left: 4px solid #f59e0b; border-radius: 0 3px 3px 0; padding: 7px 11px; margin: 3mm 0; line-height: 1.5; }

@@ -278,22 +278,22 @@ const docPorId = (id) =>
     ok("Menu: grupo Faturação presente", (await grupoFat.count()) > 0);
     await grupoFat.click();
     await pg.waitForTimeout(300);
-    ok("Menu: Painel da Faturação listado", (await pg.locator('nav ' + 'a' + 'ref="/faturacao"]').count()) === 1);
-    ok("Menu: Novo Documento listado", (await pg.locator('nav ' + 'a' + 'ref="/faturacao/editor"]').count()) === 1);
-    ok("Menu: Tarifas listadas", (await pg.locator('nav ' + 'a' + 'ref="/faturacao/tarifas"]').count()) === 1);
+    ok("Menu: Painel da Faturação listado", (await pg.locator('nav ' + 'a' + '[href="/faturacao"]').count()) === 1);
+    ok("Menu: Novo Documento listado", (await pg.locator('nav ' + 'a' + '[href="/faturacao/editor"]').count()) === 1);
+    ok("Menu: Tarifas listadas", (await pg.locator('nav ' + 'a' + '[href="/faturacao/tarifas"]').count()) === 1);
     /* Abrir um grupo por migrar: os itens ficam como cartaz (admin entra) */
     const grupoRH = pg.locator('nav button:has-text("Recursos Humanos")').first();
     if ((await grupoRH.count()) > 0) {
       await grupoRH.click();
       await pg.waitForTimeout(300);
     }
-    ok("Menu: Quadro de Pessoal listado como página real", (await pg.locator('nav ' + 'a' + 'ref="/rh/quadro"]').count()) === 1);
+    ok("Menu: Quadro de Pessoal listado como página real", (await pg.locator('nav ' + 'a' + '[href="/rh/quadro"]').count()) === 1);
     const grupoAval = pg.locator('nav button:has-text("Avaliação de Desempenho")').first();
     if ((await grupoAval.count()) > 0) {
       await grupoAval.click();
       await pg.waitForTimeout(300);
     }
-    const linksMigracao = await pg.locator('nav ' + 'a' + 'ref*="em-migracao"]').count();
+    const linksMigracao = await pg.locator('nav ' + 'a' + '[href*="em-migracao"]').count();
     ok("Menu: grupos por migrar ficam como cartaz para o admin (Avaliação...)", linksMigracao >= 1);
   }
 
@@ -304,7 +304,7 @@ const docPorId = (id) =>
   ok("Painel: titulo Faturação", html.includes("Cotações e Faturas"));
   ok("Painel: linha da cotação 008/2026", html.includes("008/2026"));
   ok("Painel: linha da fatura 011/2026", html.includes("011/2026"));
-  ok("Painel: botão Novo Documento", (await pg.locator('a' + 'ref="/faturacao/editor"]').count()) >= 1);
+  ok("Painel: botão Novo Documento", (await pg.locator('a' + '[href="/faturacao/editor"]').count()) >= 1);
   ok("Painel: filtro por tipo presente", (await pg.locator('select[aria-label="Filtrar por tipo"]').count()) === 1);
   ok("Painel: acção Gerar Fatura na cotação", (await pg.locator('button[title*="Gerar Fatura"]').count()) >= 1);
 

@@ -84,6 +84,15 @@ const DOC_FATURA = {
   total_mzn: 53452.8
 };
 
+/* Cotação COM material do cliente, para provar a nota "não cotado"
+   (a nota só nasce quando há linhas Do cliente; doc-1 é só mão de obra). */
+const DOC_COTACAO_MATERIAIS = {
+  ...DOC_COTACAO,
+  id: "doc-3",
+  numero: "012/2026",
+  servico: "misto"
+};
+
 const DOC_ITENS = [
   {
     id: "it-1",
@@ -126,6 +135,20 @@ const DOC_ITENS = [
     unidade: "Lt",
     valor_unit: 0,
     total: 0
+  },
+  {
+    id: "it-4",
+    documento_id: "doc-3",
+    ordem: 0,
+    item_tipo: "material_cliente",
+    tecnico_id: null,
+    tecnico_nome: null,
+    descricao: "Filtro de óleo hidráulico",
+    qtd: 2,
+    tempo: 1,
+    unidade: "Un",
+    valor_unit: 0,
+    total: 0
   }
 ];
 
@@ -159,7 +182,13 @@ const DADOS = {
 };
 
 const docPorId = (id) =>
-  id === "doc-1" ? DOC_COTACAO : id === "doc-2" ? DOC_FATURA : null;
+  id === "doc-1"
+    ? DOC_COTACAO
+    : id === "doc-2"
+      ? DOC_FATURA
+      : id === "doc-3"
+        ? DOC_COTACAO_MATERIAIS
+        : null;
 
 /* ============ arranque ============ */
 
@@ -236,7 +265,7 @@ const docPorId = (id) =>
   await pg.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
   await pg.waitForTimeout(900);
   const home = await pg.content();
-  ok("Home: cartao Admin. Oficinal no ar com a Faturação e o Quadro", home.includes("No ar: Faturação com Cotações e Faturas, o Quadro de Pessoal"));
+  ok("Home: cartao Admin. Oficinal com a Faturação e o Quadro", home.includes("Faturação com Cotações e Faturas, o Quadro de Pessoal"));
   ok("Home: cartao aponta a /faturacao", home.includes('href="/faturacao"'));
 
   /* ---------- 2. Menu: grupo Faturação com as 6 páginas ---------- */
@@ -249,22 +278,22 @@ const docPorId = (id) =>
     ok("Menu: grupo Faturação presente", (await grupoFat.count()) > 0);
     await grupoFat.click();
     await pg.waitForTimeout(300);
-    ok("Menu: Painel da Faturação listado", (await pg.locator('nav a[href="/faturacao"]').count()) === 1);
-    ok("Menu: Novo Documento listado", (await pg.locator('nav a[href="/faturacao/editor"]').count()) === 1);
-    ok("Menu: Tarifas listadas", (await pg.locator('nav a[href="/faturacao/tarifas"]').count()) === 1);
+    ok("Menu: Painel da Faturação listado", (await pg.locator('nav aref="/faturacao"]').count()) === 1);
+    ok("Menu: Novo Documento listado", (await pg.locator('nav aref="/faturacao/editor"]').count()) === 1);
+    ok("Menu: Tarifas listadas", (await pg.locator('nav aref="/faturacao/tarifas"]').count()) === 1);
     /* Abrir um grupo por migrar: os itens ficam como cartaz (admin entra) */
     const grupoRH = pg.locator('nav button:has-text("Recursos Humanos")').first();
     if ((await grupoRH.count()) > 0) {
       await grupoRH.click();
       await pg.waitForTimeout(300);
     }
-    ok("Menu: Quadro de Pessoal listado como página real", (await pg.locator('nav a[href="/rh/quadro"]').count()) === 1);
+    ok("Menu: Quadro de Pessoal listado como página real", (await pg.locator('nav aref="/rh/quadro"]').count()) === 1);
     const grupoAval = pg.locator('nav button:has-text("Avaliação de Desempenho")').first();
     if ((await grupoAval.count()) > 0) {
       await grupoAval.click();
       await pg.waitForTimeout(300);
     }
-    const linksMigracao = await pg.locator('nav a[href*="em-migracao"]').count();
+    const linksMigracao = await pg.locator('nav aref*="em-migracao"]').count();
     ok("Menu: grupos por migrar ficam como cartaz para o admin (Avaliação...)", linksMigracao >= 1);
   }
 
@@ -275,7 +304,7 @@ const docPorId = (id) =>
   ok("Painel: titulo Faturação", html.includes("Cotações e Faturas"));
   ok("Painel: linha da cotação 008/2026", html.includes("008/2026"));
   ok("Painel: linha da fatura 011/2026", html.includes("011/2026"));
-  ok("Painel: botão Novo Documento", (await pg.locator('a[href="/faturacao/editor"]').count()) >= 1);
+  ok("Painel: botão Novo Documento", (await pg.locator('aref="/faturacao/editor"]').count()) >= 1);
   ok("Painel: filtro por tipo presente", (await pg.locator('select[aria-label="Filtrar por tipo"]').count()) === 1);
   ok("Painel: acção Gerar Fatura na cotação", (await pg.locator('button[title*="Gerar Fatura"]').count()) >= 1);
 
@@ -309,7 +338,10 @@ const docPorId = (id) =>
   await pg.waitForTimeout(900);
   ok("Editor: numeração sugerida 009/2026 (mock)", (await pg.inputValue('input[placeholder="001/2026"]')) === "009/2026");
   ok("Editor: tipo Cotação activo", (await pg.locator("text=Cotação >> nth=0").count()) >= 1);
-  ok("Editor: tabela de mão-de-obra com Técnico", (await pg.locator('td select').count()) >= 1);
+  ok(
+    "Editor: cartão de mão-de-obra com Técnico e apagar à vista",
+    (await pg.locator('select').count()) >= 1 && (await pg.locator('button[title="Remover linha"]').count()) >= 1
+  );
   ok("Editor: atalhos de tarifa visíveis", (await pg.locator('button[title="Standard"]').count()) >= 1);
   ok("Editor: extenso presente", (await pg.content()).includes("São: Zero meticais"));
 
@@ -334,32 +366,26 @@ const docPorId = (id) =>
     (await pg.inputValue('input[placeholder="Cargo (opcional)"]')) === "Direcção"
   );
 
-  /* prova ao pixel: cabeçalho e linhas na MESMA grelha (diferença 0px).
-     O cabeçalho era um <tr> dentro de outro <tr>: HTML inválido, o
-     navegador içava as células e as larguras ficavam desconexas. */
-  const medirColunas = () =>
+  /* prova do desenho novo (cartões compactos que substituíram a tabela
+     larga com scroll horizontal): a página SEM rolagem horizontal e o
+     botão de apagar inteiro à vista, nos 3 tipos de documento. */
+  const cartaoSemRolar = () =>
     pg.evaluate(() => {
-      const tabela = document.querySelector("table");
-      if (!tabela) return null;
-      const ths = Array.from(tabela.querySelectorAll("thead th"));
-      const tds = Array.from(tabela.querySelectorAll("tbody tr:first-child td"));
-      return ths.map((th, i) => {
-        const td = tds[i];
-        if (!td) return null;
-        return Math.round(Math.abs(th.getBoundingClientRect().left - td.getBoundingClientRect().left) * 10) / 10;
-      });
+      const apagar = document.querySelector('button[title="Remover linha"]');
+      if (!apagar) return false;
+      const r = apagar.getBoundingClientRect();
+      return (
+        document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+        r.left >= 0 && r.right <= window.innerWidth + 1 && r.width > 0
+      );
     });
-  const grelhaOk = (diffs) => Array.isArray(diffs) && diffs.length > 0 && diffs.every((d) => d !== null) && Math.max(...diffs) <= 0.5;
-  let diffs = await medirColunas();
-  ok("Tabela Mão: cabeçalho alinhado ao pixel (0px)", grelhaOk(diffs), JSON.stringify(diffs));
+  ok("Cartões Mão: sem rolar para o lado, apagar à vista", await cartaoSemRolar());
   await pg.locator('button:has-text("Material") >> nth=0').first().click();
   await pg.waitForTimeout(400);
-  diffs = await medirColunas();
-  ok("Tabela Material: cabeçalho alinhado ao pixel (0px)", grelhaOk(diffs), JSON.stringify(diffs));
+  ok("Cartões Material: sem rolar para o lado, apagar à vista", await cartaoSemRolar());
   await pg.locator('button:has-text("Misto")').first().click();
   await pg.waitForTimeout(400);
-  diffs = await medirColunas();
-  ok("Tabela Misto: cabeçalho alinhado ao pixel (0px)", grelhaOk(diffs), JSON.stringify(diffs));
+  ok("Cartões Misto: sem rolar para o lado, apagar à vista", await cartaoSemRolar());
 
   /* alternar tipo -> nova sugestão de número */
   await pg.locator('button:has-text("Fatura")').first().click();
@@ -547,6 +573,25 @@ const docPorId = (id) =>
   ok("Impressão: extenso do total", html.includes("Vinte e quatro mil cento e sessenta e sete meticais"));
   ok("Impressão: rótulo Descrição: a negrito no papel (era Assunto: no hub)", html.includes("<strong>Descrição:</strong>"));
 
+  /* Pedido do Filomeno: a nota do material do cliente na folha principal
+     passa a levar o nome da empresa escolhida no formulário e "não
+     cotado" (cotação) / "não faturado" (fatura) em vez do "cliente"
+     genérico com "não faturado" cravado. */
+  await pg.goto(`${BASE}/imprimir/faturacao/doc-2`, { waitUntil: "domcontentloaded" });
+  await pg.waitForTimeout(900);
+  html = await pg.content();
+  ok(
+    "Impressão: nota com o nome da empresa e não faturado (fatura)",
+    html.includes("Material fornecido pela ACCESS WORLD (não faturado)")
+  );
+  await pg.goto(`${BASE}/imprimir/faturacao/doc-3`, { waitUntil: "domcontentloaded" });
+  await pg.waitForTimeout(900);
+  html = await pg.content();
+  ok(
+    "Impressão: nota com o nome da empresa e não cotado (cotação)",
+    html.includes("Material fornecido pela Cornelder de Moçambique (CdM) (não cotado)")
+  );
+
   /* Bug do Filomeno: na pré-visualização o documento aparecia inteiro,
      mas ao imprimir SAIA CORTADO - a migração perdeu a medida das
      margens dinâmicas do hub e os espaços da tabela mágica ficavam com
@@ -574,7 +619,20 @@ const docPorId = (id) =>
   html = await pg.content();
   ok("Impressão: Anexo de Material do documento misto", html.includes("Anexo de Material"));
   ok("Impressão: linha do material do cliente no anexo", html.includes("Oleo 15W40"));
-  ok("Impressão: nota de não faturado", html.includes("NÃO estão faturados"));
+  /* Pedido do Filomeno: a frase do anexo leva o nome da empresa e o
+     NÃO desceu para minúscula; a coluna Observações saiu (era
+     "Fornecido pelo cliente" repetido em todas as linhas). */
+  ok(
+    "Impressão: anexo com o nome da empresa e o não em minúscula",
+    html.includes("fornecido pela ACCESS WORLD") &&
+      html.includes("Os itens abaixo não estão faturados pela Danmo")
+  );
+  ok("Impressão: anexo sem a coluna Observações (era repetição)", !html.includes("Observações"));
+  ok("Impressão: anexo sem o NÃO antigo em maiúsculas", !html.includes("NÃO estão faturados"));
+  ok(
+    "Impressão: anexo com 4 colunas (Nº, Descrição, Qtd, Unidade)",
+    (await pg.locator(".items-table.anexo thead th").count()) === 4
+  );
 
   await pg.emulateMedia({ media: "print" });
   await pg.waitForTimeout(400);

@@ -2,9 +2,17 @@
 
 /**
  * editor-tabelas.tsx - Peças do editor: campos, toggles e as três
- * tabelas de itens (Mão-de-Obra, Material, Misto) com os atalhos de
+ * listas de itens (Mão-de-Obra, Material, Misto) com os atalhos de
  * tarifa, select de materiais e a marca "Do cliente" (material não
  * faturado, sai no Anexo de Material).
+ *
+ * DESDE 12/2026: as linhas deixaram de ser uma tabela larga com scroll
+ * horizontal (era preciso arrastar a barra lá em baixo para chegar ao
+ * preço e ao botão de apagar). Cada linha é agora um CARTÃO compacto
+ * que embrulha dentro da coluna do editor: nº + tipo + total + apagar
+ * em cima, descrição/técnico a largura inteira, e os campos pequenos
+ * (Qtd, Tempo, Unidade, Val. Unit.) numa grelha que faz 2 ou 4 colunas
+ * conforme o espaço. Nada de arrastar para o lado, em nenhum ecrã.
  */
 
 import { Trash2 } from "lucide-react";
@@ -98,25 +106,92 @@ const UNIDADES_LISTA = [
   "Metro", "Par", "Caixa", "Rolo", "Tonelada", "m²", "ml"
 ];
 
-/* ============ Marca "Do cliente" ============ */
+/* ============ Peças do cartão de linha ============ */
 
-function MarcaCliente({ activo }: { activo: boolean }) {
+/** Campo pequeno com rótulo em cima (Qtd, Tempo, Unidade, Val. Unit.). */
+function MiniCampo({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
-    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[0.7rem] font-semibold">
-      <input
-        type="checkbox"
-        checked={activo}
-        onChange={() => {}}
-        className="size-3.5 accent-amber-600"
-      />
-      <span className={activo ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>
-        Do cliente
-      </span>
-    </label>
+    <div className="min-w-0">
+      <p className="mb-1 truncate text-[0.62rem] font-semibold uppercase tracking-wide text-muted-foreground">
+        {rotulo}
+      </p>
+      {children}
+    </div>
   );
 }
 
-/* ============ Tabela Mão-de-Obra ============ */
+/** Nº da linha, num círculo discreto. */
+function NumeroLinha({ n }: { n: number }) {
+  return (
+    <span
+      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-[0.7rem] font-bold text-muted-foreground"
+      title={`Linha ${n}`}
+    >
+      {n}
+    </span>
+  );
+}
+
+/** Total da linha (ou "não faturado" no material do cliente). */
+function TotalLinha({ moeda, valor, doCliente }: { moeda: string; valor: number; doCliente?: boolean }) {
+  if (doCliente) {
+    return (
+      <span className="shrink-0 text-[0.7rem] font-semibold italic text-amber-600 dark:text-amber-400">
+        não faturado
+      </span>
+    );
+  }
+  return (
+    <span
+      className="shrink-0 font-mono text-sm font-bold tabular-nums text-ambar-texto dark:text-amber-400"
+      title={`Total da linha (${moeda})`}
+    >
+      {fmtNum(valor)}
+    </span>
+  );
+}
+
+function BotaoApagar({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Remover linha"
+      className="shrink-0 rounded p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+    >
+      <Trash2 className="size-4" aria-hidden />
+    </button>
+  );
+}
+
+/** Cascos comuns: cartão da linha, com o nº no canto superior esquerdo. */
+function Cartao({
+  n,
+  doCliente,
+  children
+}: {
+  n: number;
+  doCliente?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "relative rounded-lg border p-2.5 pl-11",
+        doCliente
+          ? "border-amber-500/40 bg-amber-500/5"
+          : "border-border bg-background/40"
+      )}
+    >
+      <span className="absolute left-2.5 top-2.5">
+        <NumeroLinha n={n} />
+      </span>
+      {children}
+    </div>
+  );
+}
+
+/* ============ Lista Mão-de-Obra ============ */
 
 export function TabelaMao({
   itens,
@@ -138,98 +213,92 @@ export function TabelaMao({
   onUnidadeOutro: (id: string, sel: HTMLSelectElement) => void;
 }) {
   return (
-    <TabelaWrap
-      minW={640}
-      cabecalho={
-        <tr className="border-b bg-ambar-claro/50 text-left text-[0.65rem] uppercase tracking-wider text-ambar-texto dark:text-amber-400">
-          <Th className="w-8">#</Th>
-          <Th>Técnico</Th>
-          <Th className="w-14">Qtd</Th>
-          <Th className="w-16">Tempo</Th>
-          <Th className="w-24">Unidade</Th>
-          <Th className="w-[120px]">Val. Unit. ({moeda})</Th>
-          <Th className="w-[110px] text-right">Total ({moeda})</Th>
-          <Th className="w-8"></Th>
-        </tr>
-      }
-    >
-      {itens.map((l, idx) => (
-        <tr key={l._id} className="border-b border-border/50">
-          <Td className="text-xs text-muted-foreground">{idx + 1}</Td>
-          <Td>
-            <select
-              value={l.tecnico_id}
-              onChange={(e) => onTecnico(l._id, e.target.value)}
-              className="h-8 w-full rounded-md border border-input bg-background px-1.5 text-xs"
-            >
-              <option value="">- Técnico -</option>
-              {dados.tecnicos.filter((t) => t.ativo !== false).map((t) => (
-                <option key={t.id} value={t.id}>{t.nome}</option>
-              ))}
-            </select>
-          </Td>
-          <Td>
-            <Input
-              type="number"
-              className="h-8 w-full px-1.5 text-xs"
-              value={l.qtd}
-              min="1"
-              onChange={(e) => onEditar(l._id, "qtd", e.target.value)}
-            />
-          </Td>
-          <Td>
-            <Input
-              type="number"
-              className="h-8 w-full px-1.5 text-xs"
-              value={l.tempo}
-              min="0.5"
-              step="0.5"
-              onChange={(e) => onEditar(l._id, "tempo", e.target.value)}
-            />
-          </Td>
-          <Td>
-            <SelectUnidade
-              valor={l.unidade}
-              onChange={(v) => onEditar(l._id, "unidade", v)}
-              onOutro={(sel) => onUnidadeOutro(l._id, sel)}
-            />
-          </Td>
-          <Td>
-            <Input
-              type="number"
-              className="h-8 w-full px-1.5 text-xs"
-              value={l.valor_unit}
-              step="0.01"
-              onChange={(e) => onEditar(l._id, "valor_unit", e.target.value)}
-            />
-            <div className="mt-1 flex flex-wrap gap-1">
-              {dados.tarifas.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  title={t.descricao}
-                  onClick={() => onTarifa(l._id, Number(t.valor_mzn) || 0)}
-                  className="rounded border border-ambar-texto/30 bg-ambar-claro px-1.5 py-0.5 text-[0.65rem] font-semibold text-ambar-texto hover:bg-ambar-texto hover:text-white dark:text-amber-400 dark:hover:text-black"
+    <div className="space-y-2">
+      {itens.map((l, idx) => {
+        const total = (Number(l.qtd) || 0) * (Number(l.tempo) || 0) * (Number(l.valor_unit) || 0);
+        return (
+          <Cartao key={l._id} n={idx + 1}>
+            {/* Cabeça: técnico + total + apagar */}
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <select
+                  value={l.tecnico_id}
+                  onChange={(e) => onTecnico(l._id, e.target.value)}
+                  className="h-8 w-full rounded-md border border-input bg-background px-1.5 text-xs"
                 >
-                  {fmtNum(Number(t.valor_mzn) || 0)}
-                </button>
-              ))}
+                  <option value="">- Técnico -</option>
+                  {dados.tecnicos.filter((t) => t.ativo !== false).map((t) => (
+                    <option key={t.id} value={t.id}>{t.nome}</option>
+                  ))}
+                </select>
+              </div>
+              <TotalLinha moeda={moeda} valor={total} />
+              <BotaoApagar onClick={() => onApagar(l._id)} />
             </div>
-          </Td>
-          <Td className="text-right font-mono text-xs font-bold text-ambar-texto dark:text-amber-400">
-            {fmtNum(totalLinhaMao(l))}
-          </Td>
-          <Td><BotaoApagar onClick={() => onApagar(l._id)} /></Td>
-        </tr>
-      ))}
-    </TabelaWrap>
+
+            {/* Campos pequenos */}
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <MiniCampo rotulo="Qtd">
+                <Input
+                  type="number"
+                  className="h-8 w-full px-1.5 text-xs"
+                  value={l.qtd}
+                  min="1"
+                  onChange={(e) => onEditar(l._id, "qtd", e.target.value)}
+                />
+              </MiniCampo>
+              <MiniCampo rotulo="Tempo">
+                <Input
+                  type="number"
+                  className="h-8 w-full px-1.5 text-xs"
+                  value={l.tempo}
+                  min="0.5"
+                  step="0.5"
+                  onChange={(e) => onEditar(l._id, "tempo", e.target.value)}
+                />
+              </MiniCampo>
+              <MiniCampo rotulo="Unidade">
+                <SelectUnidade
+                  valor={l.unidade}
+                  onChange={(v) => onEditar(l._id, "unidade", v)}
+                  onOutro={(sel) => onUnidadeOutro(l._id, sel)}
+                />
+              </MiniCampo>
+              <MiniCampo rotulo={`Val. Unit. (${moeda})`}>
+                <Input
+                  type="number"
+                  className="h-8 w-full px-1.5 text-xs"
+                  value={l.valor_unit}
+                  step="0.01"
+                  onChange={(e) => onEditar(l._id, "valor_unit", e.target.value)}
+                />
+              </MiniCampo>
+            </div>
+
+            {/* Atalhos de tarifa */}
+            {dados.tarifas.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {dados.tarifas.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    title={t.descricao}
+                    onClick={() => onTarifa(l._id, Number(t.valor_mzn) || 0)}
+                    className="rounded border border-ambar-texto/30 bg-ambar-claro px-1.5 py-0.5 text-[0.65rem] font-semibold text-ambar-texto hover:bg-ambar-texto hover:text-white dark:text-amber-400 dark:hover:text-black"
+                  >
+                    {fmtNum(Number(t.valor_mzn) || 0)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </Cartao>
+        );
+      })}
+    </div>
   );
 }
 
-const totalLinhaMao = (l: Linha) =>
-  (Number(l.qtd) || 0) * (Number(l.tempo) || 0) * (Number(l.valor_unit) || 0);
-
-/* ============ Tabela Material ============ */
+/* ============ Lista Material ============ */
 
 export function TabelaMaterial({
   itens,
@@ -251,36 +320,27 @@ export function TabelaMaterial({
   onUnidadeOutro: (id: string, sel: HTMLSelectElement) => void;
 }) {
   return (
-    <TabelaWrap
-      minW={640}
-      cabecalho={
-        <tr className="border-b bg-ambar-claro/50 text-left text-[0.65rem] uppercase tracking-wider text-ambar-texto dark:text-amber-400">
-          <Th className="w-8">#</Th>
-          <Th>Descrição</Th>
-          <Th className="w-14">Qtd</Th>
-          <Th className="w-24">Unidade</Th>
-          <Th className="w-[110px]">Val. Unit. ({moeda})</Th>
-          <Th className="w-[100px] text-right">Total ({moeda})</Th>
-          <Th className="w-20"></Th>
-        </tr>
-      }
-    >
+    <div className="space-y-2">
       {itens.map((l, idx) => {
         const doCliente = l.item_tipo === "material_cliente";
+        const total = (Number(l.qtd) || 0) * (Number(l.valor_unit) || 0);
         return (
-          <tr
-            key={l._id}
-            className={cn(
-              "border-b border-border/50",
-              doCliente && "bg-amber-500/5"
-            )}
-          >
-            <Td className="text-xs text-muted-foreground">{idx + 1}</Td>
-            <Td>
+          <Cartao key={l._id} n={idx + 1} doCliente={doCliente}>
+            {/* Cabeça: total + apagar */}
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-muted-foreground">
+                {l.descricao || "Material sem descrição"}
+              </span>
+              <TotalLinha moeda={moeda} valor={total} doCliente={doCliente} />
+              <BotaoApagar onClick={() => onApagar(l._id)} />
+            </div>
+
+            {/* Descrição: catálogo do Stock + escrita livre */}
+            <div className="mt-2 space-y-1.5">
               <select
                 value=""
                 onChange={(e) => onMaterial(l._id, e.target.value)}
-                className="mb-1 h-8 w-full rounded-md border border-input bg-background px-1.5 text-xs"
+                className="h-8 w-full rounded-md border border-input bg-background px-1.5 text-xs"
               >
                 <option value="">- Selecionar material do stock -</option>
                 {dados.materiais.map((m) => (
@@ -295,64 +355,60 @@ export function TabelaMaterial({
                 placeholder="Ou escrever manualmente"
                 onChange={(e) => onEditar(l._id, "descricao", e.target.value)}
               />
-            </Td>
-            <Td>
-              <Input
-                type="number"
-                className="h-8 w-full px-1.5 text-xs"
-                value={l.qtd}
-                min="1"
-                onChange={(e) => onEditar(l._id, "qtd", e.target.value)}
-              />
-            </Td>
-            <Td>
-              <SelectUnidade
-                valor={l.unidade}
-                onChange={(v) => onEditar(l._id, "unidade", v)}
-                onOutro={(sel) => onUnidadeOutro(l._id, sel)}
-              />
-            </Td>
-            <Td>
-              <Input
-                type="number"
-                className="h-8 w-full px-1.5 text-xs"
-                value={doCliente ? 0 : l.valor_unit}
-                step="0.01"
-                disabled={doCliente}
-                onChange={(e) => onEditar(l._id, "valor_unit", e.target.value)}
-              />
-              <div className="mt-1">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[0.7rem] font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={doCliente}
-                    onChange={() => onAlternarCliente(l._id)}
-                    className="size-3.5 accent-amber-600"
-                  />
-                  <span className={doCliente ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>
-                    Do cliente
-                  </span>
-                </label>
-              </div>
-            </Td>
-            <Td className="text-right font-mono text-xs font-bold">
-              {doCliente ? (
-                <span className="italic text-amber-600 dark:text-amber-400">não faturado</span>
-              ) : (
-                <span className="text-ambar-texto dark:text-amber-400">
-                  {fmtNum((Number(l.qtd) || 0) * (Number(l.valor_unit) || 0))}
+            </div>
+
+            {/* Campos pequenos */}
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <MiniCampo rotulo="Qtd">
+                <Input
+                  type="number"
+                  className="h-8 w-full px-1.5 text-xs"
+                  value={l.qtd}
+                  min="1"
+                  onChange={(e) => onEditar(l._id, "qtd", e.target.value)}
+                />
+              </MiniCampo>
+              <MiniCampo rotulo="Unidade">
+                <SelectUnidade
+                  valor={l.unidade}
+                  onChange={(v) => onEditar(l._id, "unidade", v)}
+                  onOutro={(sel) => onUnidadeOutro(l._id, sel)}
+                />
+              </MiniCampo>
+              <MiniCampo rotulo={`Val. Unit. (${moeda})`}>
+                <Input
+                  type="number"
+                  className="h-8 w-full px-1.5 text-xs"
+                  value={doCliente ? 0 : l.valor_unit}
+                  step="0.01"
+                  disabled={doCliente}
+                  onChange={(e) => onEditar(l._id, "valor_unit", e.target.value)}
+                />
+              </MiniCampo>
+            </div>
+
+            {/* Marca "Do cliente" */}
+            <div className="mt-1">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[0.7rem] font-semibold">
+                <input
+                  type="checkbox"
+                  checked={doCliente}
+                  onChange={() => onAlternarCliente(l._id)}
+                  className="size-3.5 accent-amber-600"
+                />
+                <span className={doCliente ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>
+                  Do cliente (valor zero, sai no Anexo de Material)
                 </span>
-              )}
-            </Td>
-            <Td><BotaoApagar onClick={() => onApagar(l._id)} /></Td>
-          </tr>
+              </label>
+            </div>
+          </Cartao>
         );
       })}
-    </TabelaWrap>
+    </div>
   );
 }
 
-/* ============ Tabela Misto ============ */
+/* ============ Lista Misto ============ */
 
 export function TabelaMisto({
   itens,
@@ -380,116 +436,111 @@ export function TabelaMisto({
   onUnidadeOutro: (id: string, sel: HTMLSelectElement) => void;
 }) {
   return (
-    <TabelaWrap
-      minW={760}
-      cabecalho={
-        <tr className="border-b bg-ambar-claro/50 text-left text-[0.65rem] uppercase tracking-wider text-ambar-texto dark:text-amber-400">
-          <Th className="w-8">#</Th>
-          <Th className="w-[92px]">Tipo</Th>
-          <Th>Técnico / Descrição</Th>
-          <Th className="w-14">Qtd</Th>
-          <Th className="w-16">Tempo</Th>
-          <Th className="w-24">Unidade</Th>
-          <Th className="w-[110px]">Val. Unit. ({moeda})</Th>
-          <Th className="w-[100px] text-right">Total ({moeda})</Th>
-          <Th className="w-8"></Th>
-        </tr>
-      }
-    >
+    <div className="space-y-2">
       {itens.map((l, idx) => {
         const eMao = l.item_tipo === "mao";
         const doCliente = l.item_tipo === "material_cliente";
+        const total = eMao
+          ? (Number(l.qtd) || 0) * (Number(l.tempo) || 0) * (Number(l.valor_unit) || 0)
+          : (Number(l.qtd) || 0) * (Number(l.valor_unit) || 0);
         return (
-          <tr
-            key={l._id}
-            className={cn("border-b border-border/50", doCliente && "bg-amber-500/5")}
-          >
-            <Td className="text-xs text-muted-foreground">{idx + 1}</Td>
-            <Td>
-              <select
-                value={eMao ? "mao" : "material"}
-                onChange={(e) => onTipo(l._id, e.target.value as Linha["item_tipo"])}
-                className="h-8 w-full rounded-md border border-input bg-background px-1.5 text-xs"
-              >
-                <option value="mao">M-de-O</option>
-                <option value="material">Material</option>
-              </select>
-            </Td>
-            <Td>
-              {eMao ? (
+          <Cartao key={l._id} n={idx + 1} doCliente={doCliente}>
+            {/* Cabeça: tipo + técnico/descrição + total + apagar */}
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <select
-                  value={l.tecnico_id}
-                  onChange={(e) => onTecnico(l._id, e.target.value)}
+                  value={eMao ? "mao" : "material"}
+                  onChange={(e) => onTipo(l._id, e.target.value === "mao" ? "mao" : "material")}
                   className="h-8 w-full rounded-md border border-input bg-background px-1.5 text-xs"
                 >
-                  <option value="">- Técnico -</option>
-                  {dados.tecnicos.filter((t) => t.ativo !== false).map((t) => (
-                    <option key={t.id} value={t.id}>{t.nome}</option>
-                  ))}
+                  <option value="mao">Mão-de-Obra</option>
+                  <option value="material">Material</option>
                 </select>
-              ) : (
-                <div>
+                {eMao ? (
                   <select
-                    value=""
-                    onChange={(e) => onMaterial(l._id, e.target.value)}
-                    className="mb-1 h-8 w-full rounded-md border border-input bg-background px-1.5 text-xs"
+                    value={l.tecnico_id}
+                    onChange={(e) => onTecnico(l._id, e.target.value)}
+                    className="h-8 w-full rounded-md border border-input bg-background px-1.5 text-xs"
                   >
-                    <option value="">- Selecionar material do stock -</option>
-                    {dados.materiais.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.referencia ? `${m.referencia} - ` : ""}{m.nome}
-                      </option>
+                    <option value="">- Técnico -</option>
+                    {dados.tecnicos.filter((t) => t.ativo !== false).map((t) => (
+                      <option key={t.id} value={t.id}>{t.nome}</option>
                     ))}
                   </select>
-                  <Input
-                    className="h-8 w-full px-1.5 text-xs"
-                    value={l.descricao}
-                    placeholder="Ou escrever manualmente"
-                    onChange={(e) => onEditar(l._id, "descricao", e.target.value)}
-                  />
-                </div>
-              )}
-            </Td>
-            <Td>
-              <Input
-                type="number"
-                className="h-8 w-full px-1.5 text-xs"
-                value={l.qtd}
-                min="1"
-                onChange={(e) => onEditar(l._id, "qtd", e.target.value)}
-              />
-            </Td>
-            <Td>
-              {eMao ? (
+                ) : (
+                  <>
+                    <select
+                      value=""
+                      onChange={(e) => onMaterial(l._id, e.target.value)}
+                      className="h-8 w-full rounded-md border border-input bg-background px-1.5 text-xs"
+                    >
+                      <option value="">- Selecionar material do stock -</option>
+                      {dados.materiais.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.referencia ? `${m.referencia} - ` : ""}{m.nome}
+                        </option>
+                      ))}
+                    </select>
+                    <Input
+                      className="h-8 w-full px-1.5 text-xs"
+                      value={l.descricao}
+                      placeholder="Ou escrever manualmente"
+                      onChange={(e) => onEditar(l._id, "descricao", e.target.value)}
+                    />
+                  </>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <TotalLinha moeda={moeda} valor={total} doCliente={doCliente} />
+                <BotaoApagar onClick={() => onApagar(l._id)} />
+              </div>
+            </div>
+
+            {/* Campos pequenos */}
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <MiniCampo rotulo="Qtd">
                 <Input
                   type="number"
                   className="h-8 w-full px-1.5 text-xs"
-                  value={l.tempo}
-                  step="0.5"
-                  onChange={(e) => onEditar(l._id, "tempo", e.target.value)}
+                  value={l.qtd}
+                  min="1"
+                  onChange={(e) => onEditar(l._id, "qtd", e.target.value)}
                 />
-              ) : (
-                <span className="text-xs text-muted-foreground">-</span>
+              </MiniCampo>
+              {eMao && (
+                <MiniCampo rotulo="Tempo">
+                  <Input
+                    type="number"
+                    className="h-8 w-full px-1.5 text-xs"
+                    value={l.tempo}
+                    step="0.5"
+                    onChange={(e) => onEditar(l._id, "tempo", e.target.value)}
+                  />
+                </MiniCampo>
               )}
-            </Td>
-            <Td>
-              <SelectUnidade
-                valor={l.unidade}
-                onChange={(v) => onEditar(l._id, "unidade", v)}
-                onOutro={(sel) => onUnidadeOutro(l._id, sel)}
-              />
-            </Td>
-            <Td>
-              <Input
-                type="number"
-                className="h-8 w-full px-1.5 text-xs"
-                value={doCliente ? 0 : l.valor_unit}
-                step="0.01"
-                disabled={doCliente}
-                onChange={(e) => onEditar(l._id, "valor_unit", e.target.value)}
-              />
-              {eMao ? (
-                <div className="mt-1 flex flex-wrap gap-1">
+              <MiniCampo rotulo="Unidade">
+                <SelectUnidade
+                  valor={l.unidade}
+                  onChange={(v) => onEditar(l._id, "unidade", v)}
+                  onOutro={(sel) => onUnidadeOutro(l._id, sel)}
+                />
+              </MiniCampo>
+              <MiniCampo rotulo={`Val. Unit. (${moeda})`}>
+                <Input
+                  type="number"
+                  className="h-8 w-full px-1.5 text-xs"
+                  value={doCliente ? 0 : l.valor_unit}
+                  step="0.01"
+                  disabled={doCliente}
+                  onChange={(e) => onEditar(l._id, "valor_unit", e.target.value)}
+                />
+              </MiniCampo>
+            </div>
+
+            {/* Rodapé: tarifas (mão-de-obra) ou marca "Do cliente" (material) */}
+            {eMao ? (
+              dados.tarifas.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1">
                   {dados.tarifas.map((t) => (
                     <button
                       key={t.id}
@@ -502,92 +553,25 @@ export function TabelaMisto({
                     </button>
                   ))}
                 </div>
-              ) : (
-                <div className="mt-1">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[0.7rem] font-semibold">
-                    <input
-                      type="checkbox"
-                      checked={doCliente}
-                      onChange={() => onAlternarCliente(l._id)}
-                      className="size-3.5 accent-amber-600"
-                    />
-                    <span className={doCliente ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>
-                      Do cliente
-                    </span>
-                  </label>
-                </div>
-              )}
-            </Td>
-            <Td className="text-right font-mono text-xs font-bold">
-              {doCliente ? (
-                <span className="italic text-amber-600 dark:text-amber-400">não faturado</span>
-              ) : (
-                <span className="text-ambar-texto dark:text-amber-400">
-                  {fmtNum(eMao ? totalLinhaMao(l) : (Number(l.qtd) || 0) * (Number(l.valor_unit) || 0))}
-                </span>
-              )}
-            </Td>
-            <Td><BotaoApagar onClick={() => onApagar(l._id)} /></Td>
-          </tr>
+              )
+            ) : (
+              <div className="mt-1">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[0.7rem] font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={doCliente}
+                    onChange={() => onAlternarCliente(l._id)}
+                    className="size-3.5 accent-amber-600"
+                  />
+                  <span className={doCliente ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>
+                    Do cliente (valor zero, sai no Anexo de Material)
+                  </span>
+                </label>
+              </div>
+            )}
+          </Cartao>
         );
       })}
-    </TabelaWrap>
-  );
-}
-
-export { MarcaCliente };
-
-/* ============ Peças comuns ============ */
-
-/**
- * Grelha comum às três tabelas.
- *
- * O cabeçalho JÁ CHEGA como <tr> único e entra directo no <thead>:
- * encaixar <tr> dentro de <tr> é HTML inválido - o navegador içava as
- * células para fora da grelha e o cabeçalho ficava com larguras próprias,
- * desalinhado dos registos.
- *
- * table-fixed + larguras declaradas nos <th> + campos w-full nas células:
- * cabeçalho e linhas partilham a MESMA grelha por construção, em qualquer
- * ecrã. minW por tabela deixa a Misto (9 colunas) rolar no ecrã estreito
- * sem espremer as colunas fixas.
- */
-function TabelaWrap({
-  cabecalho,
-  children,
-  minW = 560
-}: {
-  cabecalho: React.ReactNode;
-  children: React.ReactNode;
-  minW?: number;
-}) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full table-fixed text-sm" style={{ minWidth: `${minW}px` }}>
-        <thead>{cabecalho}</thead>
-        <tbody>{children}</tbody>
-      </table>
     </div>
-  );
-}
-
-function Th({ children, className = "" }: { children?: React.ReactNode; className?: string }) {
-  return <th className={cn("px-2 py-2 font-semibold", className)}>{children}</th>;
-}
-
-function Td({ children, className = "" }: { children?: React.ReactNode; className?: string }) {
-  return <td className={cn("px-2 py-1.5 align-middle", className)}>{children}</td>;
-}
-
-function BotaoApagar({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title="Remover linha"
-      className="rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-    >
-      <Trash2 className="size-4" aria-hidden />
-    </button>
   );
 }

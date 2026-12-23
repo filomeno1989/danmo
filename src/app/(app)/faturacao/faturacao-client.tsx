@@ -33,10 +33,13 @@ import { Input } from "@/components/ui/input";
 import {
   fmtData,
   fmtNum,
+  guardarMaterialNoPapel,
   hojeISO,
+  lerMaterialNoPapel,
   SERVICO_LABEL,
   textoSemTags,
   totaisAnoPorTipo,
+  urlPapelFaturacao,
   type ClienteFat,
   type DocFaturacao,
   type ServicoTipo
@@ -68,6 +71,14 @@ export function FaturacaoClient({
   const [busca, setBusca] = useState("");
   const [aApagar, setAApagar] = useState<DocFaturacao | null>(null);
   const [aConverter, setAConverter] = useState<DocFaturacao | null>(null);
+  /* Interruptor "material do cliente no papel principal" (pedido do
+     Filomeno, 12/2026): desligado por defeito (a nota era repetição do
+     Anexo); ligado, o papel principal volta a trazer a nota, para o dia
+     em que o Anexo não é impresso. Fica lembrado no localStorage. */
+  const [materialNoPapel, setMaterialNoPapel] = useState(false);
+  useEffect(() => {
+    setMaterialNoPapel(lerMaterialNoPapel());
+  }, []);
 
   const carregar = useCallback(() => {
     setACarregar(true);
@@ -195,6 +206,29 @@ export function FaturacaoClient({
               className="pl-8"
             />
           </div>
+          {/* Interruptor do material do cliente no papel principal: a nota
+              saiu do papel por decisão da direcção (era repetição do Anexo).
+              No dia em que o Anexo não é impresso, liga-se aqui e o material
+              do cliente volta ao documento principal. A escolha fica
+              lembrada no navegador. */}
+          <label
+            className="inline-flex cursor-pointer select-none items-center gap-2 whitespace-nowrap text-xs text-muted-foreground"
+            title="Ligado: o papel principal traz a nota 'Material fornecido pela ...' com a lista do material do cliente. Use no dia em que não imprimir o Anexo."
+          >
+            <input
+              type="checkbox"
+              checked={materialNoPapel}
+              onChange={(e) => {
+                setMaterialNoPapel(e.target.checked);
+                guardarMaterialNoPapel(e.target.checked);
+              }}
+              className="size-3.5 accent-amber-600"
+            />
+            <span>
+              Material do cliente no papel principal{" "}
+              <span className="text-[0.65rem] opacity-80">(ligue só quando não imprimir o Anexo)</span>
+            </span>
+          </label>
         </CardContent>
       </Card>
 
@@ -304,8 +338,8 @@ export function FaturacaoClient({
                           <Button
                             variant="outline"
                             size="icon"
-                            title="Imprimir documento"
-                            onClick={() => window.open(`/imprimir/faturacao/${d.id}`, "_blank")}
+                            title={materialNoPapel ? "Imprimir documento (com o material do cliente no papel)" : "Imprimir documento"}
+                            onClick={() => window.open(urlPapelFaturacao(d.id, materialNoPapel), "_blank")}
                           >
                             <Printer className="size-4" aria-hidden />
                           </Button>

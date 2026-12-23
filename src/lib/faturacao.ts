@@ -729,3 +729,42 @@ export function validarDocEntrada(
     }
   };
 }
+
+/* ------------------------------------------------------------------
+ * Opção "material do cliente no papel principal" (pedido do Filomeno,
+ * 12/2026): a direcção decidiu que a nota "Material fornecido pela ...
+ * (não cotado / não faturado)" no documento principal é repetição do
+ * Anexo e por defeito SAI do papel. Fica o interruptor no Painel e no
+ * Editor para o dia em que o Anexo não é necessário: ligado, o material
+ * do cliente volta a sair no documento principal, descrito ali mesmo.
+ * A escolha vive no localStorage do navegador e fica lembrada entre
+ * sessões; o papel principal recebe-a pelo URL (?material=1), para o
+ * link continuar a valer sozinho (quem abre sem o parâmetro vê o papel
+ * limpo, como a direcção pediu).
+ * ------------------------------------------------------------------ */
+
+export const CHAVE_MATERIAL_PAPEL = "faturacao_material_no_papel";
+
+/** Lê a escolha guardada (falso quando não há nada, SSR ou storage bloqueado). */
+export function lerMaterialNoPapel(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(CHAVE_MATERIAL_PAPEL) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Guarda a escolha do interruptor (silencioso em modo privado). */
+export function guardarMaterialNoPapel(activo: boolean): void {
+  try {
+    window.localStorage.setItem(CHAVE_MATERIAL_PAPEL, activo ? "1" : "0");
+  } catch {
+    /* sem storage a opção só não fica lembrada para a próxima */
+  }
+}
+
+/** URL do papel principal, com ?material=1 quando o interruptor está ligado. */
+export function urlPapelFaturacao(id: string, materialNoPapel: boolean): string {
+  return `/imprimir/faturacao/${id}${materialNoPapel ? "?material=1" : ""}`;
+}

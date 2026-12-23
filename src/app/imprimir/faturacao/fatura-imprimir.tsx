@@ -8,6 +8,12 @@
  * com o código DAN_ADO_FR_030_REV02), agora com dados do portal e a
  * novidade do Anexo de Material do Cliente (modo=anexo): lista as linhas
  * marcadas "Do cliente" com valor zero, não faturadas.
+ *
+ * materialCliente (pedido do Filomeno, 12/2026): a nota "Material
+ * fornecido pela ..." saiu do papel principal por decisão da direcção
+ * (era repetição do Anexo). Volta apenas com ?material=1, para o dia
+ * em que o Anexo não é impresso - e nesse caso a frase "Detalhe no
+ * Anexo..." também não sai, porque a lista vive aqui.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -71,7 +77,15 @@ function useAlturasImpressao(activo: boolean) {
   return { alturas, cabRef, rodRef };
 }
 
-export function FaturaImprimir({ docId, anexo }: { docId: string; anexo: boolean }) {
+export function FaturaImprimir({
+  docId,
+  anexo,
+  materialCliente = false
+}: {
+  docId: string;
+  anexo: boolean;
+  materialCliente?: boolean;
+}) {
   const [doc, setDoc] = useState<DocFaturacao | null>(null);
   const [itens, setItens] = useState<ItemFaturacao[]>([]);
   const [falha, setFalha] = useState("");
@@ -301,12 +315,16 @@ export function FaturaImprimir({ docId, anexo }: { docId: string; anexo: boolean
                     </table>
                   </div>
 
-                  {itensCliente.length > 0 && (
+                  {/* Nota do material do cliente: por defeito SAI do papel
+                      (decisão da direcção, 12/2026 - era repetição do Anexo).
+                      Com ?material=1 volta ao papel, para o dia em que o
+                      Anexo não é impresso; nesse caso a frase "Detalhe no
+                      Anexo..." não sai, porque a lista vive aqui. */}
+                  {materialCliente && itensCliente.length > 0 && (
                     <div className="nota-cliente-area">
                       <div className="nota-cliente">
                         <strong>Material fornecido pela {escaparHTML(doc.cliente_nome || "cliente")} ({doc.tipo === "fatura" ? "não faturado" : "não cotado"}):</strong>{" "}
-                        {itensCliente.map((i) => `${i.descricao || "-"} (${i.qtd} ${i.unidade})`).join("; ")}.{" "}
-                        Detalhe no Anexo de Material anexo a este documento.
+                        {itensCliente.map((i) => `${i.descricao || "-"} (${i.qtd} ${i.unidade})`).join("; ")}.
                       </div>
                     </div>
                   )}

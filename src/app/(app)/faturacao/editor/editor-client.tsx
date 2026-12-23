@@ -31,9 +31,12 @@ import { cn } from "@/lib/utils";
 import {
   calcTotais,
   fmtNum,
+  guardarMaterialNoPapel,
   hojeISO,
+  lerMaterialNoPapel,
   numPorExtenso,
   TIPO_CLIENTE_INFO,
+  urlPapelFaturacao,
   type ClienteFat,
   type DocFaturacao,
   type ItemFaturacao,
@@ -118,6 +121,15 @@ export function EditorClient({
   const [assinCargo, setAssinCargo] = useState(cargoUtilizador);
   const [fonteConversao, setFonteConversao] = useState("");
   const [aImprimirAnexo, setAImprimirAnexo] = useState(false);
+  /* Interruptor "material do cliente no papel principal" (pedido do
+     Filomeno, 12/2026): desligado por defeito (a nota era repetição do
+     Anexo); ligado, o "Guardar e Imprimir" manda ?material=1 e o papel
+     principal volta a trazer a lista do material do cliente. A mesma
+     escolha serve o Painel (fica no localStorage do navegador). */
+  const [materialNoPapel, setMaterialNoPapel] = useState(false);
+  useEffect(() => {
+    setMaterialNoPapel(lerMaterialNoPapel());
+  }, []);
   /* Descrição rica à espera de entrar no ecrã. O HTML não pode ser escrito
      directamente em richRef durante a carga: o formulário ainda não está
      montado (o ecrã mostra o spinner) e richRef.current era null - a
@@ -498,7 +510,7 @@ export function EditorClient({
 
   const guardarEImprimir = async () => {
     const id = await guardar();
-    if (id) window.open(`/imprimir/faturacao/${id}`, "_blank");
+    if (id) window.open(urlPapelFaturacao(id, materialNoPapel), "_blank");
   };
 
   const gravarEImprimirAnexo = async () => {
@@ -891,7 +903,10 @@ export function EditorClient({
               {temMaterialCliente && (
                 <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
                   Este documento tem material do cliente: as linhas marcadas não entram
-                  no subtotal. Ao gravar, fica disponível a impressão do Anexo de Material.
+                  no subtotal e saem no Anexo de Material. Se num dia o Anexo não for
+                  impresso, ligue <strong>Material do cliente no papel</strong> (barra
+                  de baixo ou Painel da Faturação) e a lista volta ao documento
+                  principal.
                 </p>
               )}
             </div>
@@ -960,6 +975,24 @@ export function EditorClient({
               {aGravar ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Save className="size-4" aria-hidden />}
               Guardar
             </Button>
+            {/* Interruptor do material do cliente no papel principal: no dia
+                em que o Anexo não é impresso, liga-se aqui e o papel volta a
+                trazer a nota com a lista do material do cliente. */}
+            <label
+              className="inline-flex cursor-pointer select-none items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground"
+              title="Ligado: o papel principal traz a nota 'Material fornecido pela ...' com a lista do material do cliente. Use no dia em que não imprimir o Anexo."
+            >
+              <input
+                type="checkbox"
+                checked={materialNoPapel}
+                onChange={(e) => {
+                  setMaterialNoPapel(e.target.checked);
+                  guardarMaterialNoPapel(e.target.checked);
+                }}
+                className="size-3.5 accent-amber-600"
+              />
+              Material do cliente no papel
+            </label>
             <Button size="sm" onClick={guardarEImprimir} disabled={aGravar}>
               <Printer className="size-4" aria-hidden /> Guardar e Imprimir
             </Button>

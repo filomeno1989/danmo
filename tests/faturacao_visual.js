@@ -333,6 +333,29 @@ const docPorId = (id) =>
   await pg.fill('input[placeholder*="Pesquisar por número"]', "");
   await pg.waitForTimeout(400);
 
+  /* Interruptor "Material do cliente no papel principal" (pedido da
+     direcção, 12/2026): desligado por defeito, a escolha fica lembrada
+     no localStorage e o botão Imprimir passa a mandar ?material=1. */
+  const caixaPapel = pg.locator('label:has-text("Material do cliente no papel principal") input');
+  ok("Painel: interruptor do material no papel presente", (await caixaPapel.count()) === 1);
+  ok("Painel: interruptor começa desligado (a nota saiu do papel)", (await caixaPapel.count()) === 1 && !(await caixaPapel.isChecked()));
+  await caixaPapel.check();
+  await pg.waitForTimeout(200);
+  ok(
+    "Painel: escolha fica lembrada no localStorage",
+    (await pg.evaluate(() => window.localStorage.getItem("faturacao_material_no_papel"))) === "1"
+  );
+  ok(
+    "Painel: botão Imprimir anuncia o material no papel",
+    (await pg.getByTitle("com o material do cliente no papel").count()) >= 1
+  );
+  await caixaPapel.uncheck();
+  await pg.waitForTimeout(200);
+  ok(
+    "Painel: desligar volta a guardar a escolha (0)",
+    (await pg.evaluate(() => window.localStorage.getItem("faturacao_material_no_papel"))) === "0"
+  );
+
   /* ---------- 4. Editor: novo documento ---------- */
   await pg.goto(`${BASE}/faturacao/editor`, { waitUntil: "domcontentloaded" });
   await pg.waitForTimeout(900);
@@ -396,6 +419,14 @@ const docPorId = (id) =>
   await pg.locator('button:has-text("Material") >> nth=0').first().click();
   await pg.waitForTimeout(500);
   ok("Editor: modo Material mostra a marca Do cliente", (await pg.locator("text=Do cliente").count()) >= 1);
+
+  /* Interruptor na barra de acções (mesma escolha do Painel): nasce
+     desligado porque o localStorage ficou a 0 na prova do Painel. */
+  const caixaEditor = pg.locator('label:has-text("Material do cliente no papel") input');
+  ok(
+    "Editor: interruptor do material no papel presente e desligado",
+    (await caixaEditor.count()) === 1 && !(await caixaEditor.isChecked())
+  );
 
   /* ---------- 5. Editor: gerar fatura a partir da cotação ---------- */
   await pg.goto(`${BASE}/faturacao/editor?de=doc-1`, { waitUntil: "domcontentloaded" });
@@ -573,22 +604,42 @@ const docPorId = (id) =>
   ok("Impressão: extenso do total", html.includes("Vinte e quatro mil cento e sessenta e sete meticais"));
   ok("Impressão: rótulo Descrição: a negrito no papel (era Assunto: no hub)", html.includes("<strong>Descrição:</strong>"));
 
-  /* Pedido do Filomeno: a nota do material do cliente na folha principal
-     passa a levar o nome da empresa escolhida no formulário e "não
-     cotado" (cotação) / "não faturado" (fatura) em vez do "cliente"
-     genérico com "não faturado" cravado. */
+  /* Pedido da direcção (Filomeno, 12/2026): a nota "Material fornecido
+     pela ..." no papel principal era repetição do Anexo e SAI por
+     defeito. Fica o interruptor (Painel/Editor, lembrado no
+     localStorage): com ?material=1 a nota volta ao papel, agora SEM a
+     frase "Detalhe no Anexo..." - a opção existe para o dia em que o
+     Anexo não é impresso, e a lista tem de valer sozinha no papel. */
   await pg.goto(`${BASE}/imprimir/faturacao/doc-2`, { waitUntil: "domcontentloaded" });
   await pg.waitForTimeout(900);
   html = await pg.content();
   ok(
-    "Impressão: nota com o nome da empresa e não faturado (fatura)",
-    html.includes("Material fornecido pela ACCESS WORLD (não faturado)")
+    "Impressão: papel principal SEM a nota do material do cliente (fatura, por defeito)",
+    !html.includes("Material fornecido pela")
   );
   await pg.goto(`${BASE}/imprimir/faturacao/doc-3`, { waitUntil: "domcontentloaded" });
   await pg.waitForTimeout(900);
   html = await pg.content();
   ok(
-    "Impressão: nota com o nome da empresa e não cotado (cotação)",
+    "Impressão: papel principal SEM a nota do material do cliente (cotação, por defeito)",
+    !html.includes("Material fornecido pela")
+  );
+  await pg.goto(`${BASE}/imprimir/faturacao/doc-2?material=1`, { waitUntil: "domcontentloaded" });
+  await pg.waitForTimeout(900);
+  html = await pg.content();
+  ok(
+    "Impressão: interruptor ligado - nota volta com o nome da empresa e não faturado (fatura)",
+    html.includes("Material fornecido pela ACCESS WORLD (não faturado)")
+  );
+  ok(
+    "Impressão: interruptor ligado - sem a frase do Anexo (a lista vive no papel)",
+    !html.includes("Detalhe no Anexo")
+  );
+  await pg.goto(`${BASE}/imprimir/faturacao/doc-3?material=1`, { waitUntil: "domcontentloaded" });
+  await pg.waitForTimeout(900);
+  html = await pg.content();
+  ok(
+    "Impressão: interruptor ligado - nota com o nome da empresa e não cotado (cotação)",
     html.includes("Material fornecido pela Cornelder de Moçambique (CdM) (não cotado)")
   );
 

@@ -245,8 +245,8 @@ const REL_COMPRAS = {
   const cartaoStock = pagina.locator("a[href='/stock']:has-text('Gestão de Stock')");
   ok("Home: cartão Gestão de Stock linka /stock", (await cartaoStock.count()) === 1);
   ok(
-    "Home: cartão diz 'No ar' (não 'A seguir')",
-    (await pagina.locator("a[href='/stock'] >> text=No ar").count()) > 0 &&
+    "Home: cartão Stock no ar (título no cartão que linka, sem cartaz)",
+    (await pagina.locator("a[href='/stock']:has-text('Gestão de Stock')").count()) === 1 &&
       (await pagina.locator("a[href='/em-migracao?mod=stock']").count()) === 0
   );
 

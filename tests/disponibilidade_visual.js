@@ -547,7 +547,12 @@ let postsSemana = [];
   // quando o calendario avança)
   await pagina.locator("button[aria-label='Semana seguinte']").click();
   await pagina.waitForTimeout(300);
-  const semanaEsperada = semanaISODe(new Date()) + 1;
+  /* A semana seguinte calculada pela MESMA regra ISO sobre a data
+     seguinte (não semana+1): na última semana do ano (ex.: 29/12/2026 =
+     semana 53) a semana seguinte é a semana 01 do ano novo. */
+  const semanaEsperada = semanaISODe(
+    new Date(Date.now() + 7 * 86400000)
+  );
   ok(
     "Semana: navegacao para a semana seguinte",
     (await pagina.locator(`text=Semana ${semanaEsperada}`).count()) > 0,

@@ -38,6 +38,28 @@ function ok(nome, cond, extra = "") {
   }
 }
 
+/**
+ * Espera a React HIDRATAR de verdade antes de clicar/escrerver.
+ *
+ * O HTML vem do servidor com a pílula do relógio vazia (\u00a0); o
+ * ":" (HH:MM) só entra quando o primeiro useEffect da Shell corre -
+ * é a marca fiável de que os eventos já respondem. Sem esta espera,
+ * fill/click antes da hidratação parecem "grudar": o valor fica no
+ * DOM mas o estado React não recebe, e a validação recusa (foi a
+ * falha intermitente do "Indica o colaborador acidentado.").
+ */
+async function esperaHidratado(pagina) {
+  await pagina
+    .waitForFunction(
+      () => {
+        const p = document.querySelector("header .tabular-nums");
+        return Boolean(p && p.textContent && p.textContent.includes(":"));
+      },
+      { timeout: 20000 }
+    )
+    .catch(() => {}); // sem a pílula (páginas futuras): segue como estava
+}
+
 /* ============ dados de mock (estilo da base real) ============ */
 
 const HOJE = new Date();
@@ -319,7 +341,7 @@ const LISTA_ACCIDENTES = {
   const browser = await chromium.launch();
 
   /* ---------- 0. Bloqueio sem sessão ---------- */
-  const ctxSem = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const ctxSem = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: "reduce" });
   const pgSem = await ctxSem.newPage();
   await pgSem.goto(`${BASE}/hst`, { waitUntil: "domcontentloaded" });
   await pgSem.waitForTimeout(500);
@@ -330,7 +352,7 @@ const LISTA_ACCIDENTES = {
   await ctxSem.close();
 
   /* ---------- contexto com sessão de estrutura + mocks ---------- */
-  const contexto = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const contexto = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: "reduce" });
   await contexto.addCookies([{ name: "dss_token", value: "estrutura", url: BASE }]);
 
   const postsAcidente = [];
@@ -469,6 +491,7 @@ const LISTA_ACCIDENTES = {
 
   /* ---------- 1. Home: cartão actualizado ---------- */
   await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
+  await esperaHidratado(pg);
   await pg.waitForSelector('nav[aria-label="Menu principal"]', { timeout: 15000 });
   await pg.waitForTimeout(600);
   const home = await pg.content();
@@ -497,6 +520,7 @@ const LISTA_ACCIDENTES = {
 
   /* ---------- 3. Painel ---------- */
   await pg.goto(`${BASE}/hst`, { waitUntil: "domcontentloaded" });
+  await esperaHidratado(pg);
   await pg.waitForTimeout(1500);
   let corpo = await pg.content();
   ok("Painel: titulo Portal HST", corpo.includes("Painel HST") && corpo.includes("Higiene e Segurança do Trabalho"));
@@ -515,6 +539,7 @@ const LISTA_ACCIDENTES = {
 
   /* ---------- 4. Acidentes: lista com as duas eras ---------- */
   await pg.goto(`${BASE}/hst/acidentes`, { waitUntil: "domcontentloaded" });
+  await esperaHidratado(pg);
   await pg.waitForTimeout(1500);
   corpo = await pg.content();
   ok("Acidentes: título e subtítulo", corpo.includes("Acidentes e Incidentes") && corpo.includes("Registo, investigação"));
@@ -566,7 +591,18 @@ const LISTA_ACCIDENTES = {
   await pg.locator('select[id="fa-tipo"]').selectOption("Incidente");
   await pg.locator('textarea[id="fa-desc"]').fill("Teste de registo no portal.");
   await pg.locator('div[role="dialog"] button:has-text("Registar")').click();
-  await pg.waitForTimeout(700);
+  /* O POST tem de chegar: espera ACTIVA em vez de um tempo fixo - o
+     servidor dev (modo estrutura) compila rotas a frio e, nessa janela,
+     700ms fixos davam falha intermitente com posts=0 sem nenhum problema
+     real na aplicação. Se ao fim de 4s nada chegar, os toasts ficam no
+     diagnóstico para mostrar a validação que travou. */
+  for (let i = 0; i < 40 && postsAcidente.length === 0; i++) {
+    await pg.waitForTimeout(100);
+  }
+  if (postsAcidente.length === 0) {
+    const toastsReg = await pg.locator("[data-sonner-toast]").allInnerTexts().catch(() => []);
+    console.log("  (diagnóstico) toasts após Registar:", JSON.stringify(toastsReg));
+  }
   ok("Registar: POST capturado", postsAcidente.length === 1, `posts=${postsAcidente.length}`);
   const corpoPost = postsAcidente[0] || {};
   ok("Registar: POST NÃO leva número (o servidor decide)", !("numero" in (corpoPost?.dados || {})) && corpoPost?.dados?.numero === undefined);
@@ -584,6 +620,7 @@ const LISTA_ACCIDENTES = {
 
   /* ---------- 7. Áreas de risco ---------- */
   await pg.goto(`${BASE}/hst/areas`, { waitUntil: "domcontentloaded" });
+  await esperaHidratado(pg);
   await pg.waitForTimeout(1200);
   corpo = await pg.content();
   ok("Áreas: KPIs activas=2 e crítico=1", corpo.includes("Áreas activas") && corpo.includes("Nível crítico"));
@@ -606,6 +643,7 @@ const LISTA_ACCIDENTES = {
 
   /* ---------- 8. EPIs: catálogo + entrega com baixa de stock ---------- */
   await pg.goto(`${BASE}/hst/epis`, { waitUntil: "domcontentloaded" });
+  await esperaHidratado(pg);
   await pg.waitForTimeout(1200);
   corpo = await pg.content();
   ok("EPIs: catálogo com Luvas Nitrilo e KPIs", corpo.includes("Luvas Nitrilo") && corpo.includes("Tipos de EPI") && corpo.includes("Unidades em stock"));
@@ -632,6 +670,7 @@ const LISTA_ACCIDENTES = {
 
   /* ---------- 9. Tensão arterial: graus correctos + campanha diária ---------- */
   await pg.goto(`${BASE}/hst/tensao`, { waitUntil: "domcontentloaded" });
+  await esperaHidratado(pg);
   await pg.waitForTimeout(1200);
   corpo = await pg.content();
   ok("Tensão: cartão do Olindo com HTA Grau 1 (150/70)", corpo.includes("Olindo J. Pinto") && corpo.includes("HTA Grau 1"));
@@ -755,6 +794,7 @@ const LISTA_ACCIDENTES = {
 
   // Ficha por colaborador
   await pg.goto(`${BASE}/hst/tensao/pessoa?colab=${encodeURIComponent("Olindo J. Pinto")}`, { waitUntil: "domcontentloaded" });
+  await esperaHidratado(pg);
   await pg.waitForTimeout(1200);
   corpo = await pg.content();
   ok("Ficha: título com o nome do colaborador", corpo.includes("Olindo J. Pinto") && corpo.includes("Histórico completo"));
@@ -811,6 +851,7 @@ const LISTA_ACCIDENTES = {
 
   /* ---------- 10. Relatórios ---------- */
   await pg.goto(`${BASE}/hst/relatorios`, { waitUntil: "domcontentloaded" });
+  await esperaHidratado(pg);
   await pg.waitForTimeout(1200);
   corpo = await pg.content();
   ok("Relatórios: cartão Resumo Mensal", corpo.includes("Resumo Mensal HST"));
@@ -823,6 +864,7 @@ const LISTA_ACCIDENTES = {
 
   /* ---------- 11. Configurações ---------- */
   await pg.goto(`${BASE}/hst/configuracoes`, { waitUntil: "domcontentloaded" });
+  await esperaHidratado(pg);
   await pg.waitForTimeout(1500);
   corpo = await pg.content();
   ok("Config: numeração DAN-HST-AAAA-NNN", corpo.includes("DAN-HST-AAAA-NNN"));
@@ -928,7 +970,7 @@ const LISTA_ACCIDENTES = {
      Campanha 01 arquivada) e o POST acao=reabrir passa o estado do mock a
      "reaberta", com o pessoal de volta. É o caso real do Filomeno: fechou
      na sexta e o controle precisa de continuar até dia 11/12. */
-  const contextoArq = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const contextoArq = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: "reduce" });
   await contextoArq.addCookies([{ name: "dss_token", value: "estrutura", url: BASE }]);
   let reabriu = false;
   const postsReabrir = [];

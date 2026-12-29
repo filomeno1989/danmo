@@ -166,7 +166,10 @@ const PERFIL = {
   await pg.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
   await pg.waitForTimeout(900);
   const home = await pg.content();
-  ok("Home: cartao Permissoes & Contas no ar", home.includes("Permissões &amp; Contas"));
+  ok(
+    "Home: menu traz Permissões ao admin (o cartao antigo saiu do Home)",
+    home.includes('href="/permissoes"') && !home.includes("Permissões &amp; Contas")
+  );
   ok("Home: texto do stock ja nao anuncia a matriz", !home.includes("matriz de permissões"));
   ok("Home: cartao aponta a /permissoes para o admin", (await pg.$$('a[href="/permissoes"]')).length >= 1);
 
@@ -367,17 +370,27 @@ const PERFIL = {
      No modo estrutura a sessão é sempre admin, por isso o bloqueio
      visual por permissão é coberto nos testes de lógica (pode()). Aqui
      confirmamos apenas que as páginas por migrar continuam em cartaz. */
-  const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: "reduce" });
   await ctx2.addCookies([{ name: "dss_token", value: "estrutura", url: BASE }]);
   const pg2 = await ctx2.newPage();
   await pg2.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
   await pg2.waitForTimeout(900);
-  const h2 = await pg2.content();
+  /* Todos os módulos do menu já estão no ar (fase 0); o que continua
+     "em cartaz" é o cartaz /em-migracao das páginas que ainda não
+     migraram (Avaliação de Desempenho, no grupo Admin. Oficinal). */
+  const botaoAdmin2 = pg2.locator('nav button:has-text("Admin. Oficinal")').first();
+  if ((await botaoAdmin2.count()) > 0) {
+    await botaoAdmin2.click();
+    await pg2.waitForTimeout(400);
+  }
+  const grupoAval = pg2.locator('nav button:has-text("Avaliação de Desempenho")').first();
+  if ((await grupoAval.count()) > 0) {
+    await grupoAval.click();
+    await pg2.waitForTimeout(400);
+  }
   ok(
-    "Menu: fases por migrar continuam em cartaz",
-    (await pg2.locator("nav >> text=/Fase [0-9]/").count()) >= 1 ||
-      (await pg2.locator("nav >> text=Dev").count()) >= 1,
-    h2.includes("Fase") ? "tem Fase" : "sem Fase"
+    "Menu: páginas por migrar continuam em cartaz (/em-migracao)",
+    (await pg2.locator('nav a[href^="/em-migracao"]').count()) >= 1
   );
   await ctx2.close();
 

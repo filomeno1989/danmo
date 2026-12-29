@@ -62,6 +62,7 @@ import {
   CircleSlash,
   UserRoundPlus,
   UserRound,
+  PartyPopper,
   type LucideIcon
 } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -78,6 +79,8 @@ import {
 import type { Modulo } from "@/lib/permissoes";
 import type { Utilizador } from "@/lib/uso-comum";
 import { NIVEL_LABEL } from "@/lib/uso-comum";
+import { FaixaFestiva } from "@/components/faixa-festiva";
+import type { EpocaFestiva } from "@/lib/epocas-festivas";
 
 const ICONES: Record<string, LucideIcon> = {
   Home,
@@ -115,6 +118,8 @@ type Props = {
   modulos: Modulo[];
   /** Ids das páginas autorizadas na matriz por utilizador. */
   paginas: string[];
+  /** Épocas festivas EM VIGOR hoje (lidas no servidor; vazio = nada). */
+  epocas?: EpocaFestiva[];
   children: React.ReactNode;
 };
 
@@ -157,7 +162,7 @@ const MESES = [
   "Dezembro"
 ];
 
-export function Shell({ utilizador, modulos, paginas, children }: Props) {
+export function Shell({ utilizador, modulos, paginas, epocas, children }: Props) {
   const router = useRouter();
   const caminho = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
@@ -461,6 +466,14 @@ export function Shell({ utilizador, modulos, paginas, children }: Props) {
                   <Link href="/admin/personalizar" className="cursor-pointer">
                     <Settings aria-hidden />
                     Definições (Personalizar portal)
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {eAdmin && (
+                <DropdownMenuItem asChild>
+                  <Link href="/admin/epocas-festivas" className="cursor-pointer">
+                    <PartyPopper aria-hidden />
+                    Épocas Festivas (ambiente do portal)
                   </Link>
                 </DropdownMenuItem>
               )}
@@ -844,6 +857,29 @@ export function Shell({ utilizador, modulos, paginas, children }: Props) {
             );
           })}
 
+          {/* Épocas Festivas: só administração (liga/desliga o ambiente
+              festivo do portal - Natal, feriados de Moçambique, etc.) */}
+          {eAdmin && (
+            <Link
+              href="/admin/epocas-festivas"
+              title="Épocas Festivas: vestir o portal para as datas festivas"
+              className={
+                "flex items-center gap-3 rounded-lg px-3 py-2 text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground " +
+                (!mobileAberta && recolhida ? "lg:justify-center lg:px-0" : "")
+              }
+            >
+              <PartyPopper className="size-5 shrink-0 text-sidebar-foreground/80" aria-hidden />
+              <span
+                className={
+                  "min-w-0 flex-1 truncate text-[0.88rem] " +
+                  (!comRotulos ? "lg:hidden" : "")
+                }
+              >
+                Épocas Festivas
+              </span>
+            </Link>
+          )}
+
           {/* Definições: só administração (leva à personalização do portal) */}
           {eAdmin && (
             <Link
@@ -895,6 +931,9 @@ export function Shell({ utilizador, modulos, paginas, children }: Props) {
         }
       >
         <div className="mx-auto w-full max-w-[1240px] p-4 pb-10 sm:p-6 lg:p-8">
+          {/* Ambiente festivo em vigor (faixa + decoração); fora de época
+              isto não desenha nada e a página fica como sempre */}
+          <FaixaFestiva epocas={epocas || []} eAdmin={eAdmin} />
           {children}
         </div>
       </main>

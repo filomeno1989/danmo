@@ -549,3 +549,41 @@
   margin: 4px 0;
   padding-left: 24px;
 }
+
+/* ============ Épocas Festivas (Fase 13) ============ */
+/* Decoração suave do ambiente festivo: partículas do tema a cair
+   por cima do portal. Nunca clicável (pointer-events: none) e fica
+   por baixo da topbar/barra lateral (z-30 < z-50). */
+.decoracao-festiva {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  overflow: hidden;
+}
+.decoracao-festiva span {
+  position: absolute;
+  top: -6%;
+  display: block;
+  line-height: 1;
+  opacity: 0.8;
+  animation: cair-festivo linear infinite;
+  will-change: transform;
+}
+@keyframes cair-festivo {
+  0% {
+    transform: translateY(-8vh) rotate(-8deg);
+  }
+  50% {
+    transform: translateY(52vh) rotate(10deg);
+  }
+  100% {
+    transform: translateY(112vh) rotate(-6deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .decoracao-festiva span {
+    animation: none;
+    opacity: 0;
+  }
+}
